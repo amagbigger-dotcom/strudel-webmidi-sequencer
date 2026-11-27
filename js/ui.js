@@ -1,4 +1,4 @@
-import { STEPS, TOTAL_STEPS, PAGE_STEPS, NUM_PAGES, LOOP_LENGTHS, TEMPO_SYNC_DIVISIONS, STRUDEL_EFX_CATALOG } from './constants.js';
+import { STEPS, TOTAL_STEPS, PAGE_STEPS, NUM_PAGES, LOOP_LENGTHS, TEMPO_SYNC_DIVISIONS, STRUDEL_EFX_CATALOG, STEP_VOICE_PARAMS } from './constants.js';
 
 export class SequencerUI {
   constructor({
@@ -6,6 +6,8 @@ export class SequencerUI {
     onStepRightClick,
     onStepVelocityChange,
     onStepProbabilityChange,
+    onStepVoiceParamChange,
+    onTrackMacroChange,
     onTrackLoopRangeChange,
     onTrackDirectionChange,
     onClearTrack,
@@ -51,6 +53,8 @@ export class SequencerUI {
     this.autoFollowToggleEl = document.getElementById("autoFollowToggle");
     this.clearPageBtnEl = document.getElementById("clearPageBtn");
     this.clearTrackBtnEl = document.getElementById("clearTrackBtn");
+    this.laneFilterBtns = document.querySelectorAll(".lane-filter-btn");
+    this.activeLaneFilter = "all";
 
     // 3. Inspector elemek
     this.inspectorTrackLabelEl = document.getElementById("inspectorTrackLabel");
@@ -58,19 +62,16 @@ export class SequencerUI {
     this.tabBtns = document.querySelectorAll(".tab-btn");
     this.tabContents = document.querySelectorAll(".tab-content");
 
-    // Tab 1: Voice elemek
-    this.voiceTuneEl = document.getElementById("voiceTune");
-    this.voiceTuneValEl = document.getElementById("voiceTuneVal");
-    this.voiceDecayEl = document.getElementById("voiceDecay");
-    this.voiceDecayValEl = document.getElementById("voiceDecayVal");
-    this.voiceToneEl = document.getElementById("voiceTone");
-    this.voiceToneValEl = document.getElementById("voiceToneVal");
-    this.voiceSnapEl = document.getElementById("voiceSnap");
-    this.voiceSnapValEl = document.getElementById("voiceSnapVal");
-    this.voiceAttackEl = document.getElementById("voiceAttack");
-    this.voiceAttackValEl = document.getElementById("voiceAttackVal");
-    this.voiceCharacterEl = document.getElementById("voiceCharacter");
-    this.voiceCharacterValEl = document.getElementById("voiceCharacterVal");
+    // Tab 1: Makró Súlyozó elemek (0% .. 100% .. 200%)
+    this.macroSliders = {
+      velocity: { slider: document.getElementById("macroVel"), valEl: document.getElementById("macroVelVal") },
+      tune: { slider: document.getElementById("macroTune"), valEl: document.getElementById("macroTuneVal") },
+      decay: { slider: document.getElementById("macroDecay"), valEl: document.getElementById("macroDecayVal") },
+      tone: { slider: document.getElementById("macroTone"), valEl: document.getElementById("macroToneVal") },
+      snap: { slider: document.getElementById("macroSnap"), valEl: document.getElementById("macroSnapVal") },
+      attack: { slider: document.getElementById("macroAttack"), valEl: document.getElementById("macroAttackVal") },
+      character: { slider: document.getElementById("macroCharacter"), valEl: document.getElementById("macroCharacterVal") }
+    };
     this.testVoiceBtnEl = document.getElementById("testVoiceBtn");
     this.resetVoiceBtnEl = document.getElementById("resetVoiceBtn");
 
@@ -135,6 +136,8 @@ export class SequencerUI {
     this.onStepRightClick = onStepRightClick;
     this.onStepVelocityChange = onStepVelocityChange;
     this.onStepProbabilityChange = onStepProbabilityChange;
+    this.onStepVoiceParamChange = onStepVoiceParamChange;
+    this.onTrackMacroChange = onTrackMacroChange;
     this.onTrackLoopRangeChange = onTrackLoopRangeChange;
     this.onTrackDirectionChange = onTrackDirectionChange;
     this.onClearTrack = onClearTrack;
@@ -190,6 +193,19 @@ export class SequencerUI {
     }
     if (this.swingSliderEl && handlers.onSwingChange) {
       this.swingSliderEl.addEventListener("input", (e) => handlers.onSwingChange(e.target.value));
+    }
+
+    // Sáv-szűrő gombok (Mind, Fő, P-Locks)
+    if (this.laneFilterBtns) {
+      this.laneFilterBtns.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          this.activeLaneFilter = btn.dataset.filter || "all";
+          this.laneFilterBtns.forEach((b) => b.classList.toggle("active", b === btn));
+          if (this.pattern && this.tracks && this.sequencer) {
+            this.renderGrid(this.pattern, this.tracks, this.currentPage, this.selectedTrackId, this.probabilities, this.sequencer);
+          }
+        });
+      });
     }
 
     // 64 lépéses oldalak váltása (1-16, 17-32, 33-48, 49-64)
@@ -311,25 +327,21 @@ export class SequencerUI {
     });
   }
 
-  // --- Fül 1: Dobhang / Hangszer paraméterek ---
+  // --- Fül 1: Makró Súlyozók Kezelése (0% .. 100% .. 200%) ---
   initInspectorVoiceControls() {
-    const bindVoiceSlider = (slider, valEl, paramName, formatter) => {
-      if (!slider || !valEl) return;
-      slider.addEventListener("input", (e) => {
-        const val = Number(e.target.value);
-        valEl.textContent = formatter(val);
-        if (this.synth && this.selectedTrackId && this.selectedTrackId !== "master") {
-          this.synth.setVoiceParam(this.selectedTrackId, paramName, val);
+    Object.entries(this.macroSliders).forEach(([key, item]) => {
+      if (!item.slider || !item.valEl) return;
+      item.slider.addEventListener("input", (e) => {
+        const val = Math.max(0, Math.min(200, Number(e.target.value)));
+        item.valEl.textContent = val === 100 ? "100% (Alap)" : (val === 200 ? "200% (Max)" : (val === 0 ? "0% (Min)" : `${val}%`));
+        if (this.onTrackMacroChange && this.selectedTrackId && this.selectedTrackId !== "master") {
+          const trackIdx = this.tracks.findIndex((t) => t.id === this.selectedTrackId);
+          if (trackIdx !== -1) {
+            this.onTrackMacroChange(trackIdx, key, val);
+          }
         }
       });
-    };
-
-    bindVoiceSlider(this.voiceTuneEl, this.voiceTuneValEl, "tune", (v) => `${v > 0 ? "+" + v : v} st`);
-    bindVoiceSlider(this.voiceDecayEl, this.voiceDecayValEl, "decay", (v) => `${v.toFixed(2)}x`);
-    bindVoiceSlider(this.voiceToneEl, this.voiceToneValEl, "tone", (v) => `${v.toFixed(2)}x`);
-    bindVoiceSlider(this.voiceSnapEl, this.voiceSnapValEl, "snap", (v) => `${v.toFixed(2)}x`);
-    bindVoiceSlider(this.voiceAttackEl, this.voiceAttackValEl, "attack", (v) => `${Math.round(v * 1000)} ms`);
-    bindVoiceSlider(this.voiceCharacterEl, this.voiceCharacterValEl, "character", (v) => `${v.toFixed(2)}x`);
+    });
 
     if (this.testVoiceBtnEl) {
       this.testVoiceBtnEl.addEventListener("click", () => {
@@ -341,48 +353,43 @@ export class SequencerUI {
 
     if (this.resetVoiceBtnEl) {
       this.resetVoiceBtnEl.addEventListener("click", () => {
-        if (!this.synth || !this.selectedTrackId || this.selectedTrackId === "master") return;
-        const defaults = { tune: 0, decay: 1.0, tone: 1.0, snap: 1.0, attack: 0.003, character: 1.0 };
-        Object.entries(defaults).forEach(([k, v]) => {
-          this.synth.setVoiceParam(this.selectedTrackId, k, v);
+        if (!this.selectedTrackId || this.selectedTrackId === "master") return;
+        const trackIdx = this.tracks.findIndex((t) => t.id === this.selectedTrackId);
+        if (trackIdx === -1) return;
+        if (this.sequencer) {
+          this.sequencer.resetTrackMacros(trackIdx);
+        }
+        Object.entries(this.macroSliders).forEach(([key, item]) => {
+          if (item.slider) item.slider.value = 100;
+          if (item.valEl) item.valEl.textContent = "100% (Alap)";
+          if (this.onTrackMacroChange) {
+            this.onTrackMacroChange(trackIdx, key, 100);
+          }
         });
-        this.loadVoiceParamsToInspector(this.selectedTrackId);
       });
     }
   }
 
   loadVoiceParamsToInspector(trackId) {
-    if (!this.synth) return;
     if (trackId === "master") {
-      if (this.voiceTuneValEl) this.voiceTuneValEl.textContent = "-";
+      Object.entries(this.macroSliders).forEach(([key, item]) => {
+        if (item.valEl) item.valEl.textContent = "-";
+        if (item.slider) item.slider.disabled = true;
+      });
       return;
     }
-    const vp = this.synth.getVoiceParams(trackId);
+    const trackIdx = this.tracks.findIndex((t) => t.id === trackId);
+    const macros = (trackIdx !== -1 && this.sequencer)
+      ? this.sequencer.getTrackMacros(trackIdx)
+      : { velocity: 100, tune: 100, decay: 100, tone: 100, snap: 100, attack: 100, character: 100 };
 
-    if (this.voiceTuneEl) {
-      this.voiceTuneEl.value = vp.tune;
-      this.voiceTuneValEl.textContent = `${vp.tune > 0 ? "+" + vp.tune : vp.tune} st`;
-    }
-    if (this.voiceDecayEl) {
-      this.voiceDecayEl.value = vp.decay;
-      this.voiceDecayValEl.textContent = `${Number(vp.decay).toFixed(2)}x`;
-    }
-    if (this.voiceToneEl) {
-      this.voiceToneEl.value = vp.tone;
-      this.voiceToneValEl.textContent = `${Number(vp.tone).toFixed(2)}x`;
-    }
-    if (this.voiceSnapEl) {
-      this.voiceSnapEl.value = vp.snap;
-      this.voiceSnapValEl.textContent = `${Number(vp.snap).toFixed(2)}x`;
-    }
-    if (this.voiceAttackEl) {
-      this.voiceAttackEl.value = vp.attack;
-      this.voiceAttackValEl.textContent = `${Math.round(vp.attack * 1000)} ms`;
-    }
-    if (this.voiceCharacterEl) {
-      this.voiceCharacterEl.value = vp.character !== undefined ? vp.character : 1.0;
-      this.voiceCharacterValEl.textContent = `${Number(this.voiceCharacterEl.value).toFixed(2)}x`;
-    }
+    Object.entries(this.macroSliders).forEach(([key, item]) => {
+      if (!item.slider || !item.valEl) return;
+      item.slider.disabled = false;
+      const val = macros[key] ?? 100;
+      item.slider.value = val;
+      item.valEl.textContent = val === 100 ? "100% (Alap)" : (val === 200 ? "200% (Max)" : (val === 0 ? "0% (Min)" : `${val}%`));
+    });
   }
 
   // --- Fül 2: 3-Sávos Equalizer vezérlők (Masterre is!) ---
@@ -964,7 +971,6 @@ export class SequencerUI {
 
       velRow.appendChild(slot);
     }
-    container.appendChild(velRow);
 
     // 3. SOR: 🎲 Valószínűség (0–100%) KÜLÖN SORBAN
     const probRow = document.createElement("div");
@@ -1046,7 +1052,106 @@ export class SequencerUI {
 
       probRow.appendChild(slot);
     }
-    container.appendChild(probRow);
+
+    const showMain = this.activeLaneFilter === "all" || this.activeLaneFilter === "main";
+    const showPlocks = this.activeLaneFilter === "all" || this.activeLaneFilter === "plocks";
+
+    if (showMain) {
+      container.appendChild(velRow);
+      container.appendChild(probRow);
+    }
+
+    // 4..9. SOROK: A 6 dobhang-paraméter lépés-automatizálási (P-Lock) sávjai (0–127 MIDI skála)
+    if (showPlocks) {
+      STEP_VOICE_PARAMS.forEach((paramDef) => {
+        const pRow = document.createElement("div");
+        pRow.className = "focused-seq-row";
+
+        const pMeta = document.createElement("div");
+        pMeta.className = "seq-row-meta";
+        pMeta.innerHTML = `
+          <div class="seq-row-title" style="color:${paramDef.color}">🎛️ ${paramDef.label}</div>
+          <div class="seq-row-desc">${paramDef.desc}</div>
+        `;
+        pRow.appendChild(pMeta);
+
+        for (let s = 0; s < PAGE_STEPS; s++) {
+          const stepIdx = stepOffset + s;
+          const val127 = this.sequencer
+            ? this.sequencer.getStepVoiceParam(trackIdx, paramDef.key, stepIdx)
+            : paramDef.default127;
+
+          const slot = document.createElement("div");
+          slot.className = `step-fader-slot p-lock ${paramDef.key}`;
+          slot.dataset.stepIndex = String(stepIdx);
+          slot.dataset.paramKey = paramDef.key;
+          if (stepIdx < minLoopS || stepIdx > maxLoopS) slot.classList.add("out-of-loop");
+
+          const fill = document.createElement("div");
+          fill.className = "step-fader-fill";
+          fill.style.height = `${(val127 / 127) * 100}%`;
+          slot.appendChild(fill);
+
+          const valLabel = document.createElement("div");
+          valLabel.className = "step-fader-val";
+          valLabel.textContent = String(val127);
+          valLabel.title = paramDef.format(paramDef.toValue(val127));
+          slot.appendChild(valLabel);
+
+          let isDragging = false;
+          const handleParamPointer = (clientY) => {
+            const rect = slot.getBoundingClientRect();
+            const frac = Math.max(0, Math.min(1, 1 - (clientY - rect.top) / rect.height));
+            const newVal127 = Math.round(frac * 127);
+            fill.style.height = `${(newVal127 / 127) * 100}%`;
+            valLabel.textContent = String(newVal127);
+            valLabel.title = paramDef.format(paramDef.toValue(newVal127));
+
+            if (this.onStepVoiceParamChange) {
+              this.onStepVoiceParamChange(trackIdx, paramDef.key, stepIdx, newVal127);
+            }
+          };
+
+          slot.addEventListener("pointerdown", (e) => {
+            if (e.button !== 0) return;
+            isDragging = true;
+            slot.setPointerCapture(e.pointerId);
+            handleParamPointer(e.clientY);
+          });
+
+          slot.addEventListener("pointermove", (e) => {
+            if (!isDragging) return;
+            handleParamPointer(e.clientY);
+          });
+
+          const onPointerEnd = (e) => {
+            if (!isDragging) return;
+            isDragging = false;
+            try { slot.releasePointerCapture(e.pointerId); } catch (_) {}
+          };
+          slot.addEventListener("pointerup", onPointerEnd);
+          slot.addEventListener("pointercancel", onPointerEnd);
+
+          slot.addEventListener("wheel", (e) => {
+            e.preventDefault();
+            const curVal = this.sequencer
+              ? this.sequencer.getStepVoiceParam(trackIdx, paramDef.key, stepIdx)
+              : paramDef.default127;
+            const delta = e.deltaY < 0 ? 4 : -4;
+            const newVal127 = Math.max(0, Math.min(127, curVal + delta));
+            fill.style.height = `${(newVal127 / 127) * 100}%`;
+            valLabel.textContent = String(newVal127);
+            valLabel.title = paramDef.format(paramDef.toValue(newVal127));
+            if (this.onStepVoiceParamChange) {
+              this.onStepVoiceParamChange(trackIdx, paramDef.key, stepIdx, newVal127);
+            }
+          });
+
+          pRow.appendChild(slot);
+        }
+        container.appendChild(pRow);
+      });
+    }
 
     this.gridEl.appendChild(container);
   }

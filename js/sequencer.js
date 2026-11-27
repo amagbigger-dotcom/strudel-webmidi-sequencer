@@ -1,4 +1,4 @@
-import { TOTAL_STEPS, PAGE_STEPS, NUM_PAGES } from './constants.js';
+import { TOTAL_STEPS, PAGE_STEPS, NUM_PAGES, STEP_VOICE_PARAMS, applyMacroWeight } from './constants.js';
 
 export const DEFAULT_VELOCITY = 100;
 export const DEFAULT_PROBABILITY = 100;
@@ -6,17 +6,19 @@ export const DEFAULT_PROBABILITY = 100;
 export class Sequencer {
   constructor({ onStepTrigger, onPlayStateChange }) {
     this.tracks = [];
-    this.pattern = [];        // Velocity rács: [trackIdx][stepIdx] (0..127)
-    this.probabilities = [];  // Valószínűség rács: [trackIdx][stepIdx] (0..100%)
-    this.trackSettings = [];  // Sáv-specifikus körhossz és irány: [trackIdx] -> { startStep, endStep, direction, currentStep, pingPongDir }
+    this.pattern = [];          // Velocity rács: [trackIdx][stepIdx] (0..127)
+    this.probabilities = [];    // Valószínűség rács: [trackIdx][stepIdx] (0..100%)
+    this.stepVoiceParams = {};  // 6 Hangszín paraméter rács: [paramKey][trackIdx][stepIdx] (0..127, alap: 64)
+    this.macroWeights = [];     // Sávonkénti macro súlyozók: [trackIdx] -> { velocity: 100, tune: 100, ... } (0..200%)
+    this.trackSettings = [];    // Sáv körhatár & irány: [trackIdx] -> { startStep, endStep, direction, currentStep, pingPongDir }
 
     this.isPlaying = false;
-    this.currentStep = 0;     // Globális lépésszámláló
+    this.currentStep = 0;       // Globális lépésszámláló
     this.timerId = null;
     this.bpm = 124;
     this.syncMode = "internal"; // 'internal' | 'external'
-    this.swing = 50;          // 50% = egyenes (nincs swing), 75% = max swing
-    this.currentPage = 0;     // 0: 1-16, 1: 17-32, 2: 33-48, 3: 49-64
+    this.swing = 50;            // 50% = egyenes (nincs swing), 75% = max swing
+    this.currentPage = 0;       // 0: 1-16, 1: 17-32, 2: 33-48, 3: 49-64
     this.autoPageFollow = false;
 
     this.onStepTrigger = onStepTrigger;
@@ -28,19 +30,32 @@ export class Sequencer {
     const oldPattern = this.pattern || [];
     const oldProbabilities = this.probabilities || [];
     const oldSettings = this.trackSettings || [];
+    const oldMacros = this.macroWeights || [];
+    const oldStepVoice = this.stepVoiceParams || {};
 
     const savedPatterns = {};
     const savedProbs = {};
     const savedSettings = {};
+    const savedMacros = {};
+    const savedStepVoice = {};
 
     oldTracks.forEach((t, idx) => {
       if (oldPattern[idx]) savedPatterns[t.id] = oldPattern[idx];
       if (oldProbabilities[idx]) savedProbs[t.id] = oldProbabilities[idx];
       if (oldSettings[idx]) savedSettings[t.id] = oldSettings[idx];
+      if (oldMacros[idx]) savedMacros[t.id] = oldMacros[idx];
+
+      STEP_VOICE_PARAMS.forEach((p) => {
+        if (!savedStepVoice[p.key]) savedStepVoice[p.key] = {};
+        if (oldStepVoice[p.key] && oldStepVoice[p.key][idx]) {
+          savedStepVoice[p.key][t.id] = oldStepVoice[p.key][idx];
+        }
+      });
     });
 
     this.tracks = newTracks;
 
+    // Velocity rács
     this.pattern = newTracks.map((t) => {
       if (savedPatterns[t.id]) {
         const arr = [...savedPatterns[t.id]];
@@ -50,6 +65,7 @@ export class Sequencer {
       return Array(TOTAL_STEPS).fill(0);
     });
 
+    // Valószínűség rács
     this.probabilities = newTracks.map((t) => {
       if (savedProbs[t.id]) {
         const arr = [...savedProbs[t.id]];
@@ -59,7 +75,37 @@ export class Sequencer {
       return Array(TOTAL_STEPS).fill(DEFAULT_PROBABILITY);
     });
 
-    this.trackSettings = newTracks.map((t, idx) => {
+    // 6 Hangszín paraméter rács
+    this.stepVoiceParams = {};
+    STEP_VOICE_PARAMS.forEach((p) => {
+      this.stepVoiceParams[p.key] = newTracks.map((t) => {
+        if (savedStepVoice[p.key] && savedStepVoice[p.key][t.id]) {
+          const arr = [...savedStepVoice[p.key][t.id]];
+          while (arr.length < TOTAL_STEPS) arr.push(p.default127);
+          return arr;
+        }
+        return Array(TOTAL_STEPS).fill(p.default127);
+      });
+    });
+
+    // Macro súlyozók (alap: 100% közép)
+    this.macroWeights = newTracks.map((t) => {
+      if (savedMacros[t.id]) {
+        return { ...savedMacros[t.id] };
+      }
+      return {
+        velocity: 100,
+        tune: 100,
+        decay: 100,
+        tone: 100,
+        snap: 100,
+        attack: 100,
+        character: 100
+      };
+    });
+
+    // Sáv körhatárok & irány
+    this.trackSettings = newTracks.map((t) => {
       if (savedSettings[t.id]) {
         return { ...savedSettings[t.id] };
       }
@@ -158,6 +204,49 @@ export class Sequencer {
     return clamped;
   }
 
+  // --- 6 Hangszín paraméter beállítása lépésenként (0..127) ---
+  setStepVoiceParam(trackIdx, paramKey, stepIdx, val127) {
+    if (!this.stepVoiceParams[paramKey] || !this.stepVoiceParams[paramKey][trackIdx]) return 64;
+    const clamped = Math.max(0, Math.min(127, Math.round(Number(val127))));
+    this.stepVoiceParams[paramKey][trackIdx][stepIdx] = clamped;
+    return clamped;
+  }
+
+  getStepVoiceParam(trackIdx, paramKey, stepIdx) {
+    if (!this.stepVoiceParams[paramKey] || !this.stepVoiceParams[paramKey][trackIdx]) return 64;
+    return this.stepVoiceParams[paramKey][trackIdx][stepIdx] ?? 64;
+  }
+
+  // --- Súlyozó / Macro Szorzó Kezelése (0% .. 100% .. 200%) ---
+  setTrackMacro(trackIdx, paramKey, weightPercent) {
+    if (!this.macroWeights[trackIdx]) {
+      this.macroWeights[trackIdx] = { velocity: 100, tune: 100, decay: 100, tone: 100, snap: 100, attack: 100, character: 100 };
+    }
+    const clamped = Math.max(0, Math.min(200, Math.round(Number(weightPercent))));
+    this.macroWeights[trackIdx][paramKey] = clamped;
+    return clamped;
+  }
+
+  getTrackMacro(trackIdx, paramKey) {
+    if (!this.macroWeights[trackIdx]) return 100;
+    return this.macroWeights[trackIdx][paramKey] ?? 100;
+  }
+
+  getTrackMacros(trackIdx) {
+    if (!this.macroWeights[trackIdx]) {
+      return { velocity: 100, tune: 100, decay: 100, tone: 100, snap: 100, attack: 100, character: 100 };
+    }
+    return this.macroWeights[trackIdx];
+  }
+
+  resetTrackMacros(trackIdx) {
+    if (this.macroWeights[trackIdx]) {
+      Object.keys(this.macroWeights[trackIdx]).forEach((k) => {
+        this.macroWeights[trackIdx][k] = 100;
+      });
+    }
+  }
+
   resetStep(trackIdx, stepIdx) {
     if (this.pattern[trackIdx]) this.pattern[trackIdx][stepIdx] = 0;
     return 0;
@@ -166,6 +255,9 @@ export class Sequencer {
   clear() {
     this.pattern = this.tracks.map(() => Array(TOTAL_STEPS).fill(0));
     this.probabilities = this.tracks.map(() => Array(TOTAL_STEPS).fill(DEFAULT_PROBABILITY));
+    STEP_VOICE_PARAMS.forEach((p) => {
+      this.stepVoiceParams[p.key] = this.tracks.map(() => Array(TOTAL_STEPS).fill(p.default127));
+    });
   }
 
   clearPage(pageIndex) {
@@ -286,7 +378,7 @@ export class Sequencer {
   triggerCurrentStep(stepDurationMs) {
     if (!this.isPlaying) return;
 
-    // Minden sáv önálló lejátszófejének és valószínűségének kiértékelése
+    // Minden sáv önálló lejátszófejének, valószínűségének és súlyozott paramétereinek kiértékelése
     const stepEvents = [];
 
     this.tracks.forEach((track, tIdx) => {
@@ -301,19 +393,34 @@ export class Sequencer {
         ts.currentStep = curS;
       }
 
-      const vel = this.pattern[tIdx] ? this.pattern[tIdx][curS] : 0;
+      const rawVel = this.pattern[tIdx] ? this.pattern[tIdx][curS] : 0;
+      const velMacro = this.macroWeights[tIdx]?.velocity ?? 100;
+      const effectiveVel = applyMacroWeight(rawVel, velMacro);
+
       const prob = this.probabilities[tIdx] ? this.probabilities[tIdx][curS] : 100;
 
       // Valószínűség vizsgálata (Probability roll)
       const roll = Math.random() * 100;
-      const willPlay = vel > 0 && roll < prob;
+      const willPlay = effectiveVel > 0 && roll < prob;
+
+      // A 6 hangszín-paraméter effektív súlyozott értékeinek kiszámítása
+      const stepVoiceValues = {};
+      STEP_VOICE_PARAMS.forEach((p) => {
+        const raw127 = (this.stepVoiceParams[p.key] && this.stepVoiceParams[p.key][tIdx])
+          ? this.stepVoiceParams[p.key][tIdx][curS]
+          : p.default127;
+        const macroPct = this.macroWeights[tIdx] ? this.macroWeights[tIdx][p.key] : 100;
+        const eff127 = applyMacroWeight(raw127, macroPct);
+        stepVoiceValues[p.key] = p.toValue(eff127);
+      });
 
       stepEvents.push({
         track,
         trackIndex: tIdx,
         step: curS,
-        velocity: vel,
+        velocity: effectiveVel,
         probability: prob,
+        voiceParams: stepVoiceValues,
         willPlay
       });
 

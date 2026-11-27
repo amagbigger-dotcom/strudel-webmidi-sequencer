@@ -648,14 +648,14 @@ export class DrumSynth {
   }
 
   // --- Drum Voice Triggering with Sound-Shaping Parameters ---
-  trigger(trackId, velocity = 95, profileKey = "tr808") {
+  trigger(trackId, velocity = 95, profileKey = "tr808", stepVoiceParams = null) {
     this.ensureContext();
     if (!this.ctx) return;
     const gainFactor = Math.max(0.01, Math.min(1.0, velocity / 127));
     const now = this.ctx.currentTime;
     const ch = this.getOrCreateChannel(trackId);
 
-    const vp = ch.voiceParams;
+    const vp = stepVoiceParams ? { ...ch.voiceParams, ...stepVoiceParams } : ch.voiceParams;
     const pitchRatio = Math.pow(2, (vp.tune || 0) / 12);
     const decayMod = Math.max(0.1, vp.decay || 1.0);
     const toneMod = Math.max(0.2, vp.tone || 1.0);

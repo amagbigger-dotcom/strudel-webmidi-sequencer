@@ -1,4 +1,4 @@
-import { DRUM_PROFILES } from './constants.js';
+import { DRUM_PROFILES, STEP_VOICE_PARAMS, applyMacroWeight } from './constants.js';
 import { MidiService } from './midi.js';
 import { Sequencer } from './sequencer.js';
 import { SequencerUI } from './ui.js';
@@ -44,7 +44,7 @@ function onStepTrigger(stepEvents, globalStep, stepDurationMs) {
 
         // 2. Beépített szintetizátor hang (Mixer sávon és Master Buson át)
         if (synthEnabled && synth) {
-          synth.trigger(ev.track.id, ev.velocity, profileKey);
+          synth.trigger(ev.track.id, ev.velocity, profileKey, ev.voiceParams);
         }
       }
     });
@@ -129,6 +129,12 @@ async function init() {
     onStepProbabilityChange: (trackIdx, stepIdx, newProb) => {
       sequencer.setStepProbability(trackIdx, stepIdx, newProb);
     },
+    onStepVoiceParamChange: (trackIdx, paramKey, stepIdx, val127) => {
+      sequencer.setStepVoiceParam(trackIdx, paramKey, stepIdx, val127);
+    },
+    onTrackMacroChange: (trackIdx, paramKey, val) => {
+      sequencer.setTrackMacro(trackIdx, paramKey, val);
+    },
     onTrackLoopRangeChange: (startStep, endStep) => {
       const trackIdx = sequencer.tracks.findIndex((t) => t.id === ui.selectedTrackId);
       if (trackIdx !== -1) {
@@ -151,7 +157,19 @@ async function init() {
     },
     onAuditionVoice: (trackId) => {
       if (synth && ui.isSynthEnabled() && trackId !== "master") {
-        synth.trigger(trackId, 105, ui.getProfileKey());
+        const trackIdx = sequencer.tracks.findIndex((t) => t.id === trackId);
+        let auditionVoiceParams = null;
+        let auditionVel = 105;
+        if (trackIdx !== -1) {
+          const macros = sequencer.getTrackMacros(trackIdx);
+          auditionVoiceParams = {};
+          STEP_VOICE_PARAMS.forEach((p) => {
+            const eff127 = applyMacroWeight(p.default127, macros[p.key] ?? 100);
+            auditionVoiceParams[p.key] = p.toValue(eff127);
+          });
+          auditionVel = applyMacroWeight(105, macros.velocity ?? 100);
+        }
+        synth.trigger(trackId, auditionVel, ui.getProfileKey(), auditionVoiceParams);
       }
     },
     onPlayToggle: () => {

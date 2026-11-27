@@ -25,6 +25,82 @@ export const TEMPO_SYNC_DIVISIONS = [
 export const INTENSITY_VELOCITIES = [0, 55, 95, 127];
 export const INTENSITY_LABELS = ["", "55", "95", "127"];
 
+// Súlyozó / Macro Szorzó Matematika:
+// 0%: Teljes csillapítás 0-ra
+// 100%: Alapértelmezett (1.0x), pontosan a szekvenszeren beállított érték
+// 200%: Maximális boost (127-re)
+export function applyMacroWeight(stepVal127, macroPercent) {
+  const weight = Math.max(0, Math.min(200, Number(macroPercent) ?? 100)) / 100;
+  if (weight <= 1.0) {
+    return Math.round(stepVal127 * weight);
+  }
+  return Math.round(stepVal127 + (127 - stepVal127) * (weight - 1.0));
+}
+
+// A 6 dobhang-paraméter lépés-automatizálási (P-Lock) katalógusa (0-127 MIDI skálán)
+export const STEP_VOICE_PARAMS = [
+  {
+    key: "tune",
+    label: "Hangolás (Tune)",
+    desc: "-12 .. +12 félhang (0–127)",
+    unit: "st",
+    default127: 64,
+    color: "#38bdf8",
+    toValue: (v127) => Math.round(((v127 - 64) / 64) * 12),
+    format: (v) => `${v > 0 ? "+" + v : v} st`
+  },
+  {
+    key: "decay",
+    label: "Lecsengés (Decay)",
+    desc: "0.2x .. 3.0x hossz (0–127)",
+    unit: "x",
+    default127: 64,
+    color: "#22c55e",
+    toValue: (v127) => v127 <= 64 ? (0.2 + (v127 / 64) * 0.8) : (1.0 + ((v127 - 64) / 63) * 2.0),
+    format: (v) => `${Number(v).toFixed(2)}x`
+  },
+  {
+    key: "tone",
+    label: "Hangszín (Tone)",
+    desc: "0.2x .. 3.0x fényesség (0–127)",
+    unit: "x",
+    default127: 64,
+    color: "#f59e0b",
+    toValue: (v127) => v127 <= 64 ? (0.2 + (v127 / 64) * 0.8) : (1.0 + ((v127 - 64) / 63) * 2.0),
+    format: (v) => `${Number(v).toFixed(2)}x`
+  },
+  {
+    key: "snap",
+    label: "Csattanás (Snap)",
+    desc: "0.0x .. 2.0x tranzienst (0–127)",
+    unit: "x",
+    default127: 64,
+    color: "#f97316",
+    toValue: (v127) => (v127 / 64),
+    format: (v) => `${Number(v).toFixed(2)}x`
+  },
+  {
+    key: "attack",
+    label: "Felfutás (Attack)",
+    desc: "1ms .. 40ms felfutás (0–127)",
+    unit: "ms",
+    default127: 64,
+    color: "#ec4899",
+    toValue: (v127) => (0.001 + (v127 / 127) * 0.040),
+    format: (v) => `${Math.round(v * 1000)} ms`
+  },
+  {
+    key: "character",
+    label: "Karakter (Body)",
+    desc: "0.2x .. 3.0x szub/test (0–127)",
+    unit: "x",
+    default127: 64,
+    color: "#a855f7",
+    toValue: (v127) => v127 <= 64 ? (0.2 + (v127 / 64) * 0.8) : (1.0 + ((v127 - 64) / 63) * 2.0),
+    format: (v) => `${Number(v).toFixed(2)}x`
+  }
+];
+
 export const DRUM_PROFILES = {
   // --- 1. ROLAND TR & RHYTHM SERIES ---
   tr808: {
