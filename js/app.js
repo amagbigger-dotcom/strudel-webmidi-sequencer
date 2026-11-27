@@ -1,0 +1,161 @@
+import { TRACKS, DRUM_PROFILES, INTENSITY_VELOCITIES } from './constants.js';
+import { MidiService } from './midi.js';
+import { Sequencer } from './sequencer.js';
+import { SequencerUI } from './ui.js';
+
+let ui = null;
+let midi = null;
+let sequencer = null;
+
+function getActiveNotes() {
+  const profileKey = ui.getProfileKey();
+  const profile = DRUM_PROFILES[profileKey] || DRUM_PROFILES.gm;
+  return profile.notes;
+}
+
+function updateStatusDisplay() {
+  const mode = sequencer.syncMode;
+  const outName = midi.selectedOutput ? midi.selectedOutput.name : "nincs kimenet";
+  const inName = midi.selectedInput ? midi.selectedInput.name : "nincs bemenet";
+
+  if (mode === "internal") {
+    ui.setStatus(`Sync: <strong>Internal (${sequencer.bpm} BPM)</strong><br>Kimenet: ${outName}`);
+  } else {
+    const bpmInfo = midi.measuredBpm ? `~${Math.round(midi.measuredBpm)} BPM` : "várakozás clock jelre...";
+    ui.setStatus(`Sync: <strong>External MIDI Clock</strong> (${bpmInfo})<br>Bemenet: ${inName} → Kimenet: ${outName}`);
+  }
+}
+
+function onStepTrigger(stepIndex, stepDurationMs) {
+  const notes = getActiveNotes();
+  const channel = ui.getChannel();
+
+  TRACKS.forEach((track, tIdx) => {
+    const level = sequencer.pattern[tIdx][stepIndex];
+    if (level > 0) {
+      const velocity = INTENSITY_VELOCITIES[level];
+      midi.sendNote(notes[track.id], velocity, channel, Math.min(120, stepDurationMs * 0.7));
+    }
+  });
+
+  ui.updatePlayhead(stepIndex, true);
+}
+
+function onPlayStateChange(isPlaying) {
+  ui.setPlayingState(isPlaying);
+
+  if (sequencer.syncMode === "internal") {
+    if (isPlaying) {
+      midi.sendStart();
+    } else {
+      midi.sendStop();
+    }
+  }
+
+  updateStatusDisplay();
+}
+
+async function init() {
+  sequencer = new Sequencer({
+    onStepTrigger,
+    onPlayStateChange
+  });
+
+  midi = new MidiService({
+    onPortsChanged: ({ inputs, outputs, selectedInput, selectedOutput }) => {
+      ui.populatePorts(ui.midiInSelectEl, inputs, selectedInput);
+      ui.populatePorts(ui.midiOutSelectEl, outputs, selectedOutput);
+      updateStatusDisplay();
+    },
+    onClockStep: (stepDurationMs) => {
+      if (sequencer.syncMode === "external") {
+        sequencer.triggerCurrentStep(stepDurationMs);
+      }
+    },
+    onStart: (isStart) => {
+      if (sequencer.syncMode === "external") {
+        if (isStart) sequencer.currentStep = 0;
+        sequencer.isPlaying = true;
+        ui.setPlayingState(true);
+        updateStatusDisplay();
+      }
+    },
+    onStop: () => {
+      if (sequencer.syncMode === "external") {
+        sequencer.stop();
+      }
+    },
+    onBpmUpdate: () => {
+      if (sequencer.syncMode === "external") {
+        updateStatusDisplay();
+      }
+    }
+  });
+
+  ui = new SequencerUI({
+    onStepClick: (trackIdx, stepIdx, btn) => {
+      const newLevel = sequencer.cycleStep(trackIdx, stepIdx);
+      ui.applyStepVisual(btn, newLevel);
+    },
+    onStepRightClick: (trackIdx, stepIdx, btn) => {
+      const newLevel = sequencer.resetStep(trackIdx, stepIdx);
+      ui.applyStepVisual(btn, newLevel);
+    },
+    onPlayToggle: () => {
+      if (sequencer.isPlaying) {
+        sequencer.stop();
+      } else {
+        sequencer.start();
+      }
+    },
+    onClear: () => {
+      sequencer.clear();
+      ui.renderGrid(sequencer.pattern, getActiveNotes());
+    },
+    onPreset: () => {
+      sequencer.loadDefaultPreset();
+      ui.renderGrid(sequencer.pattern, getActiveNotes());
+    },
+    onSyncChange: (e) => {
+      const mode = e.target.value;
+      sequencer.setSyncMode(mode);
+      ui.updateSyncMode(mode === "external");
+      updateStatusDisplay();
+    },
+    onBpmChange: (val) => {
+      sequencer.setBpm(val);
+      ui.syncTempoControls(sequencer.bpm);
+      updateStatusDisplay();
+    },
+    onInputPortChange: (e) => {
+      midi.setInput(e.target.value);
+      updateStatusDisplay();
+    },
+    onOutputPortChange: (e) => {
+      midi.setOutput(e.target.value);
+      updateStatusDisplay();
+    },
+    onProfileChange: (e) => {
+      const profile = DRUM_PROFILES[e.target.value];
+      if (profile && typeof profile.defaultChannel === "number") {
+        ui.setChannel(profile.defaultChannel);
+      }
+      ui.renderGrid(sequencer.pattern, getActiveNotes());
+    },
+    onChannelChange: () => {
+      // Csatornaváltáskor nincs szükség újrarajzolásra
+    }
+  });
+
+  sequencer.loadDefaultPreset();
+  ui.renderGrid(sequencer.pattern, getActiveNotes());
+  ui.updateSyncMode(sequencer.syncMode === "external");
+
+  try {
+    await midi.init();
+  } catch (err) {
+    ui.setStatus(err.message || "WebMIDI hozzáférés megtagadva.");
+  }
+}
+
+window.addEventListener("DOMContentLoaded", init);
