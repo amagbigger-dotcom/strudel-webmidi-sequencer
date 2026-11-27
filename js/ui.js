@@ -26,6 +26,11 @@ export class SequencerUI {
     this.playBtnEl = document.getElementById("playBtn");
     this.clearBtnEl = document.getElementById("clearBtn");
     this.presetBtnEl = document.getElementById("presetBtn");
+    this.synthToggleEl = document.getElementById("synthToggle");
+    this.copyStrudelBtnEl = document.getElementById("copyStrudelBtn");
+    this.openStrudelBtnEl = document.getElementById("openStrudelBtn");
+    this.strudelCodeDisplayEl = document.getElementById("strudelCodeDisplay");
+    this.copySuccessMsgEl = document.getElementById("copySuccessMsg");
 
     this.onStepClick = onStepClick;
     this.onStepRightClick = onStepRightClick;
@@ -41,6 +46,8 @@ export class SequencerUI {
       onProfileChange,
       onChannelChange
     });
+
+    this.initStrudelControls();
   }
 
   bindEvents(handlers) {
@@ -56,6 +63,50 @@ export class SequencerUI {
     this.midiOutSelectEl.addEventListener("change", handlers.onOutputPortChange);
     this.drumMachineSelectEl.addEventListener("change", handlers.onProfileChange);
     this.midiChannelEl.addEventListener("change", handlers.onChannelChange);
+  }
+
+  initStrudelControls() {
+    if (this.copyStrudelBtnEl) {
+      this.copyStrudelBtnEl.addEventListener("click", async () => {
+        const code = this.strudelCodeDisplayEl ? this.strudelCodeDisplayEl.textContent : "";
+        try {
+          await navigator.clipboard.writeText(code);
+          if (this.copySuccessMsgEl) {
+            this.copySuccessMsgEl.style.display = "block";
+            setTimeout(() => {
+              this.copySuccessMsgEl.style.display = "none";
+            }, 5000);
+          }
+        } catch (e) {
+          alert("Kérlek másold ki a kódot kézzel a dobozból!");
+        }
+      });
+    }
+
+    if (this.openStrudelBtnEl) {
+      this.openStrudelBtnEl.addEventListener("click", () => {
+        window.open("https://strudel.cc", "_blank");
+      });
+    }
+  }
+
+  updateStrudelSnippet(portName = "loopMIDI Port", profileKey = "tr808") {
+    if (!this.strudelCodeDisplayEl) return;
+    const cleanPort = portName || "loopMIDI Port";
+    let bankName = "RolandTR808";
+    if (profileKey === "tr909") bankName = "RolandTR909";
+    if (profileKey === "linndrum") bankName = "LinnDrum";
+
+    let code = `const kb = await midikeys('${cleanPort}');\nkb().bank('${bankName}')`;
+    if (profileKey === "gm") {
+      code = `const kb = await midikeys('${cleanPort}');\nkb().s('sawtooth')`;
+    }
+
+    this.strudelCodeDisplayEl.textContent = code;
+  }
+
+  isSynthEnabled() {
+    return this.synthToggleEl ? this.synthToggleEl.checked : true;
   }
 
   renderGrid(pattern, activeNotes) {
@@ -188,13 +239,14 @@ export class SequencerUI {
       return;
     }
 
-    ports.forEach((port, idx) => {
+    const loopMidiPort = ports.find((p) => p.name && p.name.toLowerCase().includes("loopmidi"));
+    const preferredId = selectedPort ? selectedPort.id : (loopMidiPort ? loopMidiPort.id : (prevVal || ports[0].id));
+
+    ports.forEach((port) => {
       const opt = document.createElement("option");
       opt.value = port.id;
       opt.textContent = port.name;
-      if (selectedPort && port.id === selectedPort.id) {
-        opt.selected = true;
-      } else if (!selectedPort && (port.id === prevVal || (!prevVal && idx === 0))) {
+      if (port.id === preferredId) {
         opt.selected = true;
       }
       selectEl.appendChild(opt);

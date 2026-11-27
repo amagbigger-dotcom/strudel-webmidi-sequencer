@@ -59,16 +59,18 @@ export class MidiService {
     const inputs = this.getInputs();
     const outputs = this.getOutputs();
 
+    const loopMidiOut = outputs.find((p) => p.name && p.name.toLowerCase().includes("loopmidi"));
     const currentOutId = this.selectedOutput ? this.selectedOutput.id : null;
     if (outputs.length > 0) {
-      this.selectedOutput = this.midiAccess.outputs.get(currentOutId) || outputs[0];
+      this.selectedOutput = this.midiAccess.outputs.get(currentOutId) || loopMidiOut || outputs[0];
     } else {
       this.selectedOutput = null;
     }
 
+    const loopMidiIn = inputs.find((p) => p.name && p.name.toLowerCase().includes("loopmidi"));
     const currentInId = this.selectedInput ? this.selectedInput.id : null;
     if (inputs.length > 0) {
-      const nextIn = this.midiAccess.inputs.get(currentInId) || inputs[0];
+      const nextIn = this.midiAccess.inputs.get(currentInId) || loopMidiIn || inputs[0];
       this.setInput(nextIn.id);
     } else {
       this.setInput(null);

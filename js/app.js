@@ -2,10 +2,12 @@ import { TRACKS, DRUM_PROFILES, INTENSITY_VELOCITIES } from './constants.js';
 import { MidiService } from './midi.js';
 import { Sequencer } from './sequencer.js';
 import { SequencerUI } from './ui.js';
+import { DrumSynth } from './synth.js';
 
 let ui = null;
 let midi = null;
 let sequencer = null;
+let synth = null;
 
 function getActiveNotes() {
   const profileKey = ui.getProfileKey();
@@ -24,17 +26,27 @@ function updateStatusDisplay() {
     const bpmInfo = midi.measuredBpm ? `~${Math.round(midi.measuredBpm)} BPM` : "várakozás clock jelre...";
     ui.setStatus(`Sync: <strong>External MIDI Clock</strong> (${bpmInfo})<br>Bemenet: ${inName} → Kimenet: ${outName}`);
   }
+
+  ui.updateStrudelSnippet(outName, ui.getProfileKey());
 }
 
 function onStepTrigger(stepIndex, stepDurationMs) {
   const notes = getActiveNotes();
   const channel = ui.getChannel();
+  const synthEnabled = ui.isSynthEnabled();
 
   TRACKS.forEach((track, tIdx) => {
     const level = sequencer.pattern[tIdx][stepIndex];
     if (level > 0) {
       const velocity = INTENSITY_VELOCITIES[level];
+
+      // 1. MIDI kimenet (loopMIDI / Strudel / külső eszköz)
       midi.sendNote(notes[track.id], velocity, channel, Math.min(120, stepDurationMs * 0.7));
+
+      // 2. Beépített Web Audio szintetizátor (azonnali hang a böngészőben)
+      if (synthEnabled && synth) {
+        synth.trigger(track.id, velocity);
+      }
     }
   });
 
@@ -56,6 +68,8 @@ function onPlayStateChange(isPlaying) {
 }
 
 async function init() {
+  synth = new DrumSynth();
+
   sequencer = new Sequencer({
     onStepTrigger,
     onPlayStateChange
@@ -141,6 +155,7 @@ async function init() {
         ui.setChannel(profile.defaultChannel);
       }
       ui.renderGrid(sequencer.pattern, getActiveNotes());
+      updateStatusDisplay();
     },
     onChannelChange: () => {
       // Csatornaváltáskor nincs szükség újrarajzolásra
@@ -150,6 +165,7 @@ async function init() {
   sequencer.loadDefaultPreset();
   ui.renderGrid(sequencer.pattern, getActiveNotes());
   ui.updateSyncMode(sequencer.syncMode === "external");
+  ui.updateStrudelSnippet("loopMIDI Port", ui.getProfileKey());
 
   try {
     await midi.init();

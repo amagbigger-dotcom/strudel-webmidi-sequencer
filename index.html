@@ -51,7 +51,7 @@
         <label for="drumMachineSelect">Strudel dobgép profil</label>
         <select id="drumMachineSelect">
           <option value="gm">General MIDI Drums (Ch 10)</option>
-          <option value="tr808">Roland TR-808 (Strudel / MIDI map)</option>
+          <option value="tr808" selected>Roland TR-808 (Strudel / MIDI map)</option>
           <option value="tr909">Roland TR-909 (Strudel / MIDI map)</option>
           <option value="linndrum">LinnDrum (Strudel / MIDI map)</option>
         </select>
@@ -78,6 +78,13 @@
           <option value="15">16</option>
         </select>
       </div>
+
+      <div class="field" style="min-width: 160px; justify-content: flex-end;">
+        <label style="display: flex; align-items: center; gap: 7px; cursor: pointer; user-select: none;">
+          <input type="checkbox" id="synthToggle" checked style="cursor: pointer; width: 16px; height: 16px; accent-color: var(--active);" />
+          <span style="text-transform: none; font-size: 0.88rem; font-weight: 600; color: #86efac;">🔊 Beépített hang</span>
+        </label>
+      </div>
     </section>
 
     <div class="legend">
@@ -91,6 +98,22 @@
     <section class="grid-wrapper">
       <div id="sequencerGrid"></div>
     </section>
+
+    <div class="strudel-box">
+      <div class="strudel-header">
+        <div>
+          <span style="font-weight: 700; color: #38bdf8; font-size: 0.95rem;">⚡ Strudel Élő Csatlakozás (https://strudel.cc)</span>
+          <div style="font-size: 0.8rem; color: var(--muted); margin-top: 2px;">Másold be a kódot a strudel.cc lapra, nyomj Ctrl+Enter-t, és a Strudel fog megszólalni!</div>
+        </div>
+        <div style="display: flex; gap: 8px;">
+          <button id="copyStrudelBtn" type="button" style="background: #0284c7; color: #fff; font-size: 0.82rem; padding: 6px 14px;">📋 Strudel kód másolása</button>
+          <button id="openStrudelBtn" type="button" style="background: #232834; font-size: 0.82rem; padding: 6px 14px;">🌐 Strudel.cc megnyitása</button>
+        </div>
+      </div>
+      <pre id="strudelCodeDisplay" style="margin: 10px 0 0; background: #111318; padding: 12px 14px; border-radius: 6px; font-size: 0.88rem; color: #a5f3fc; border: 1px solid var(--border); overflow-x: auto;"><code>const kb = await midikeys('loopMIDI Port');
+kb().bank('RolandTR808')</code></pre>
+      <div id="copySuccessMsg" style="display: none; color: #22c55e; font-size: 0.84rem; margin-top: 6px; font-weight: 600;">✓ Strudel kód a vágólapra másolva! Illeszd be a strudel.cc oldalon és nyomj Ctrl+Entert!</div>
+    </div>
 
     <div class="help">
       <strong>Használat:</strong>
