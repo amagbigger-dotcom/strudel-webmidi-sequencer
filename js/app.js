@@ -34,6 +34,7 @@ function onStepTrigger(stepIndex, stepDurationMs) {
   const notes = getActiveNotes();
   const channel = ui.getChannel();
   const synthEnabled = ui.isSynthEnabled();
+  const profileKey = ui.getProfileKey();
 
   TRACKS.forEach((track, tIdx) => {
     const level = sequencer.pattern[tIdx][stepIndex];
@@ -43,9 +44,9 @@ function onStepTrigger(stepIndex, stepDurationMs) {
       // 1. MIDI kimenet (loopMIDI / Strudel / külső eszköz)
       midi.sendNote(notes[track.id], velocity, channel, Math.min(120, stepDurationMs * 0.7));
 
-      // 2. Beépített Web Audio szintetizátor (azonnali hang a böngészőben)
+      // 2. Beépített Web Audio szintetizátor (a kiválasztott dobgép karakterisztikájával)
       if (synthEnabled && synth) {
-        synth.trigger(track.id, velocity);
+        synth.trigger(track.id, velocity, profileKey);
       }
     }
   });
@@ -150,12 +151,18 @@ async function init() {
       updateStatusDisplay();
     },
     onProfileChange: (e) => {
-      const profile = DRUM_PROFILES[e.target.value];
+      const profileKey = e.target.value;
+      const profile = DRUM_PROFILES[profileKey];
       if (profile && typeof profile.defaultChannel === "number") {
         ui.setChannel(profile.defaultChannel);
       }
       ui.renderGrid(sequencer.pattern, getActiveNotes());
       updateStatusDisplay();
+
+      // Azonnali kick-előnézet az új dobgép hangjából
+      if (synth && ui.isSynthEnabled()) {
+        synth.trigger("bd", 120, profileKey);
+      }
     },
     onChannelChange: () => {
       // Csatornaváltáskor nincs szükség újrarajzolásra

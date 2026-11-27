@@ -27,8 +27,13 @@ if errorlevel 1 (
     echo   - A webszerver mar fut a 8000-es porton!
 )
 
-echo [3/3] Microsoft Edge megnyitasa (Szekvenszer + Strudel)...
-start msedge "http://localhost:8000" "https://strudel.cc"
+echo [3/3] Brave bongeszo megnyitasa (Szekvenszer + Strudel)...
+if exist "C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe" (
+    start "" "C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe" "http://localhost:8000" "https://strudel.cc"
+) else (
+    start http://localhost:8000
+    start https://strudel.cc
+)
 
 echo.
 echo ========================================================
