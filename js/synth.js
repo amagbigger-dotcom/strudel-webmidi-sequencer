@@ -23,6 +23,9 @@ export class DrumSynth {
         this.updateChannelEfxNodeParams(ch);
       }
     }
+    if (this.masterChannel && this.masterChannel.efx && this.masterChannel.efx.tempoSync) {
+      this.updateChannelEfxNodeParams(this.masterChannel);
+    }
   }
 
   ensureContext() {
@@ -40,11 +43,85 @@ export class DrumSynth {
       this.compressor.attack.setValueAtTime(0.002, this.ctx.currentTime);
       this.compressor.release.setValueAtTime(0.12, this.ctx.currentTime);
 
+      // Master Insert Chain: Input -> EQ -> EFX -> Panner -> Master Fader -> Compressor -> Destination
+      this.masterInput = this.ctx.createGain();
+
+      const eqLow = this.ctx.createBiquadFilter();
+      eqLow.type = "lowshelf";
+      eqLow.frequency.value = 100;
+      eqLow.gain.value = 0;
+
+      const eqMid = this.ctx.createBiquadFilter();
+      eqMid.type = "peaking";
+      eqMid.frequency.value = 1500;
+      eqMid.Q.value = 1.0;
+      eqMid.gain.value = 0;
+
+      const eqHigh = this.ctx.createBiquadFilter();
+      eqHigh.type = "highshelf";
+      eqHigh.frequency.value = 8000;
+      eqHigh.gain.value = 0;
+
+      this.masterInput.connect(eqLow);
+      eqLow.connect(eqMid);
+      eqMid.connect(eqHigh);
+
+      const efxInput = this.ctx.createGain();
+      const dryGain = this.ctx.createGain();
+      const wetGain = this.ctx.createGain();
+      const efxOutput = this.ctx.createGain();
+
+      dryGain.gain.value = 1.0;
+      wetGain.gain.value = 0.0;
+
+      eqHigh.connect(efxInput);
+      efxInput.connect(dryGain);
+      dryGain.connect(efxOutput);
+
+      let panner = null;
+      if (this.ctx.createStereoPanner) {
+        panner = this.ctx.createStereoPanner();
+        panner.pan.value = 0;
+        efxOutput.connect(panner);
+      }
+
       this.masterBus = this.ctx.createGain();
       this.masterBus.gain.setValueAtTime(0.9, this.ctx.currentTime);
 
+      if (panner) {
+        panner.connect(this.masterBus);
+      } else {
+        efxOutput.connect(this.masterBus);
+      }
+
       this.masterBus.connect(this.compressor);
       this.compressor.connect(this.ctx.destination);
+
+      this.masterChannel = {
+        trackId: "master",
+        label: "Master Bus",
+        voiceInputNode: this.masterInput,
+        eq: { low: eqLow, mid: eqMid, high: eqHigh },
+        efx: {
+          type: "none",
+          dryWet: 0,
+          param1: 0.5,
+          param2: 0.5,
+          tempoSync: false,
+          syncDivision: "1/8",
+          input: efxInput,
+          dryGain,
+          wetGain,
+          output: efxOutput,
+          activeNodes: []
+        },
+        panner,
+        fader: this.masterBus,
+        volume: 0.9,
+        pan: 0,
+        muted: false,
+        soloed: false
+      };
     }
     if (this.ctx.state === "suspended") {
       this.ctx.resume();
@@ -96,6 +173,9 @@ export class DrumSynth {
   // --- Channel Strip Creation & Routing ---
   getOrCreateChannel(trackId) {
     this.ensureContext();
+    if (trackId === "master") {
+      return this.masterChannel;
+    }
     if (this.channels.has(trackId)) {
       return this.channels.get(trackId);
     }
@@ -150,7 +230,7 @@ export class DrumSynth {
     } else {
       efxOutput.connect(fader);
     }
-    fader.connect(this.masterBus);
+    fader.connect(this.masterInput || this.masterBus);
 
     const channel = {
       trackId,

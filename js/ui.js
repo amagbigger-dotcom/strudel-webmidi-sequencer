@@ -5,6 +5,10 @@ export class SequencerUI {
     onStepClick,
     onStepRightClick,
     onStepVelocityChange,
+    onStepProbabilityChange,
+    onTrackLoopRangeChange,
+    onTrackDirectionChange,
+    onClearTrack,
     onPlayToggle,
     onClear,
     onPreset,
@@ -12,7 +16,6 @@ export class SequencerUI {
     onBpmChange,
     onSwingChange,
     onPageChange,
-    onLoopLengthChange,
     onAutoFollowChange,
     onClearPage,
     onInputPortChange,
@@ -37,13 +40,17 @@ export class SequencerUI {
     this.synthToggleEl = document.getElementById("synthToggle");
     this.midiStatusEl = document.getElementById("midiStatus");
 
-    // 2. Szekvenszer rács és 64-lépéses fejléc vezérlők
+    // 2. Szekvenszer rács és Sáv-specifikus fejléc vezérlők (Polyrhythm, Körhatár, Irány)
     this.gridEl = document.getElementById("sequencerGrid");
     this.activeTrackTagEl = document.getElementById("activeTrackTag");
+    this.trackStartStepEl = document.getElementById("trackStartStep");
+    this.trackEndStepEl = document.getElementById("trackEndStep");
+    this.trackLoopLengthBadgeEl = document.getElementById("trackLoopLengthBadge");
+    this.trackDirectionSelectEl = document.getElementById("trackDirectionSelect");
     this.pageBtns = document.querySelectorAll(".page-btn");
-    this.loopLengthSelectEl = document.getElementById("loopLengthSelect");
     this.autoFollowToggleEl = document.getElementById("autoFollowToggle");
     this.clearPageBtnEl = document.getElementById("clearPageBtn");
+    this.clearTrackBtnEl = document.getElementById("clearTrackBtn");
 
     // 3. Inspector elemek
     this.inspectorTrackLabelEl = document.getElementById("inspectorTrackLabel");
@@ -115,8 +122,10 @@ export class SequencerUI {
 
     // Állapot
     this.synth = null;
+    this.sequencer = null;
     this.tracks = [];
     this.pattern = [];
+    this.probabilities = [];
     this.selectedTrackId = null;
     this.currentPage = 0;
     this.autoFollow = false;
@@ -125,6 +134,10 @@ export class SequencerUI {
     this.onStepClick = onStepClick;
     this.onStepRightClick = onStepRightClick;
     this.onStepVelocityChange = onStepVelocityChange;
+    this.onStepProbabilityChange = onStepProbabilityChange;
+    this.onTrackLoopRangeChange = onTrackLoopRangeChange;
+    this.onTrackDirectionChange = onTrackDirectionChange;
+    this.onClearTrack = onClearTrack;
     this.onAuditionVoice = onAuditionVoice;
     this.onPageChange = onPageChange;
 
@@ -136,9 +149,11 @@ export class SequencerUI {
       onBpmChange,
       onSwingChange,
       onPageChange,
-      onLoopLengthChange,
       onAutoFollowChange,
       onClearPage,
+      onClearTrack,
+      onTrackLoopRangeChange,
+      onTrackDirectionChange,
       onInputPortChange,
       onOutputPortChange,
       onProfileChange,
@@ -154,6 +169,10 @@ export class SequencerUI {
 
   setSynth(synth) {
     this.synth = synth;
+  }
+
+  setSequencer(seq) {
+    this.sequencer = seq;
   }
 
   bindEvents(handlers) {
@@ -183,13 +202,6 @@ export class SequencerUI {
       });
     }
 
-    // Körhossz választó (16, 32, 48, 64 lépés)
-    if (this.loopLengthSelectEl && handlers.onLoopLengthChange) {
-      this.loopLengthSelectEl.addEventListener("change", (e) => {
-        handlers.onLoopLengthChange(Number(e.target.value) || 16);
-      });
-    }
-
     // Auto-követés kapcsoló
     if (this.autoFollowToggleEl && handlers.onAutoFollowChange) {
       this.autoFollowToggleEl.addEventListener("change", (e) => {
@@ -198,9 +210,33 @@ export class SequencerUI {
       });
     }
 
-    // Csak az adott 16 lépéses oldal törlése
+    // Csak a megjelenített 16 lépéses oldal törlése
     if (this.clearPageBtnEl && handlers.onClearPage) {
       this.clearPageBtnEl.addEventListener("click", handlers.onClearPage);
+    }
+
+    // A kiválasztott sáv teljes törlése
+    if (this.clearTrackBtnEl && handlers.onClearTrack) {
+      this.clearTrackBtnEl.addEventListener("click", handlers.onClearTrack);
+    }
+
+    // Sáv-specifikus Körhatár (Start - End)
+    if (this.trackStartStepEl && handlers.onTrackLoopRangeChange) {
+      this.trackStartStepEl.addEventListener("change", (e) => {
+        handlers.onTrackLoopRangeChange(e.target.value, this.trackEndStepEl.value);
+      });
+    }
+    if (this.trackEndStepEl && handlers.onTrackLoopRangeChange) {
+      this.trackEndStepEl.addEventListener("change", (e) => {
+        handlers.onTrackLoopRangeChange(this.trackStartStepEl.value, e.target.value);
+      });
+    }
+
+    // Sáv-specifikus Lejátszási Irány (Forward, Reverse, Ping-Pong)
+    if (this.trackDirectionSelectEl && handlers.onTrackDirectionChange) {
+      this.trackDirectionSelectEl.addEventListener("change", (e) => {
+        handlers.onTrackDirectionChange(e.target.value);
+      });
     }
 
     this.midiInSelectEl.addEventListener("change", handlers.onInputPortChange);
@@ -248,17 +284,15 @@ export class SequencerUI {
     }
   }
 
-  updateLoopLengthUI(maxSteps) {
-    if (this.loopLengthSelectEl) {
-      this.loopLengthSelectEl.value = String(maxSteps);
-    }
-    // Halványítsuk el azokat az oldal gombokat, amelyek a körhosszon kívül esnek
-    const activePagesCount = Math.ceil(maxSteps / PAGE_STEPS);
-    if (this.pageBtns) {
-      this.pageBtns.forEach((btn) => {
-        const page = Number(btn.dataset.page);
-        btn.classList.toggle("dimmed", page >= activePagesCount);
-      });
+  updateTrackLoopControls(settings) {
+    if (!settings) return;
+    if (this.trackStartStepEl) this.trackStartStepEl.value = settings.startStep;
+    if (this.trackEndStepEl) this.trackEndStepEl.value = settings.endStep;
+    if (this.trackDirectionSelectEl) this.trackDirectionSelectEl.value = settings.direction;
+
+    const len = Math.abs(settings.endStep - settings.startStep) + 1;
+    if (this.trackLoopLengthBadgeEl) {
+      this.trackLoopLengthBadgeEl.textContent = `${len} lépés`;
     }
   }
 
@@ -284,7 +318,7 @@ export class SequencerUI {
       slider.addEventListener("input", (e) => {
         const val = Number(e.target.value);
         valEl.textContent = formatter(val);
-        if (this.synth && this.selectedTrackId) {
+        if (this.synth && this.selectedTrackId && this.selectedTrackId !== "master") {
           this.synth.setVoiceParam(this.selectedTrackId, paramName, val);
         }
       });
@@ -299,7 +333,7 @@ export class SequencerUI {
 
     if (this.testVoiceBtnEl) {
       this.testVoiceBtnEl.addEventListener("click", () => {
-        if (this.onAuditionVoice && this.selectedTrackId) {
+        if (this.onAuditionVoice && this.selectedTrackId && this.selectedTrackId !== "master") {
           this.onAuditionVoice(this.selectedTrackId);
         }
       });
@@ -307,7 +341,7 @@ export class SequencerUI {
 
     if (this.resetVoiceBtnEl) {
       this.resetVoiceBtnEl.addEventListener("click", () => {
-        if (!this.synth || !this.selectedTrackId) return;
+        if (!this.synth || !this.selectedTrackId || this.selectedTrackId === "master") return;
         const defaults = { tune: 0, decay: 1.0, tone: 1.0, snap: 1.0, attack: 0.003, character: 1.0 };
         Object.entries(defaults).forEach(([k, v]) => {
           this.synth.setVoiceParam(this.selectedTrackId, k, v);
@@ -319,6 +353,10 @@ export class SequencerUI {
 
   loadVoiceParamsToInspector(trackId) {
     if (!this.synth) return;
+    if (trackId === "master") {
+      if (this.voiceTuneValEl) this.voiceTuneValEl.textContent = "-";
+      return;
+    }
     const vp = this.synth.getVoiceParams(trackId);
 
     if (this.voiceTuneEl) {
@@ -347,7 +385,7 @@ export class SequencerUI {
     }
   }
 
-  // --- Fül 2: 3-Sávos Equalizer vezérlők ---
+  // --- Fül 2: 3-Sávos Equalizer vezérlők (Masterre is!) ---
   initInspectorEqControls() {
     const bindEq = (gainSlider, gainValEl, freqSlider, freqValEl, band) => {
       if (gainSlider && gainValEl) {
@@ -411,9 +449,9 @@ export class SequencerUI {
     }
   }
 
-  // --- Fül 3: Strudel EFX Rack és Tempo Sync vezérlők ---
+  // --- Fül 3: Strudel EFX Rack és Tempo Sync (Masterre is!) ---
   initInspectorEfxControls() {
-    // 1. Effekt választó menü feltöltése
+    // 1. Effekt választó menü
     if (this.channelEfxSelectEl) {
       this.channelEfxSelectEl.innerHTML = "";
       Object.keys(STRUDEL_EFX_CATALOG).forEach((key) => {
@@ -435,7 +473,7 @@ export class SequencerUI {
       });
     }
 
-    // 2. Tempo Sync ritmusérték választó menü feltöltése (triolákkal együtt)
+    // 2. Tempo Sync ritmusérték választó menü
     if (this.efxSyncDivSelectEl) {
       this.efxSyncDivSelectEl.innerHTML = "";
       TEMPO_SYNC_DIVISIONS.forEach((item) => {
@@ -538,7 +576,6 @@ export class SequencerUI {
     this.channelEfxP2El.value = p2.default;
     this.efxParam2ValEl.textContent = `${p2.default} ${p2.unit}`;
 
-    // Ha "none", inaktiváljuk a csúszkákat
     const isNone = efxKey === "none";
     this.channelEfxP1El.disabled = isNone;
     this.channelEfxP2El.disabled = isNone;
@@ -570,7 +607,6 @@ export class SequencerUI {
     this.updateEfxParamControls(efxKey);
     this.updateEfxSyncVisibility(efxKey);
 
-    // Tempo Sync állapota
     if (this.efxSyncToggleBtnEl) {
       this.efxSyncToggleBtnEl.classList.toggle("active", Boolean(efx.tempoSync));
       this.efxSyncToggleBtnEl.textContent = efx.tempoSync ? "🎵 Tempo Sync: BE" : "🎵 Tempo Sync: KI";
@@ -621,23 +657,48 @@ export class SequencerUI {
     this.channelStrudelSnippetEl.textContent = snippet;
   }
 
-  // --- Sáv Kiválasztása & Szinkronizálása (Inspector, Grid, Mixer) ---
+  // --- Sáv Kiválasztása & Szinkronizálása (Mixer, Szekvenszer, Inspector) ---
   selectTrack(trackId) {
     if (!trackId) return;
     this.selectedTrackId = trackId;
 
+    if (trackId === "master") {
+      // 1. Master csatorna kiemelése a mixeren
+      if (this.mixerChannelsEl) {
+        this.mixerChannelsEl.querySelectorAll(".channel-strip").forEach((strip) => {
+          strip.classList.toggle("selected", strip.dataset.trackId === "master");
+        });
+      }
+
+      // 2. Inspector címsor frissítése
+      if (this.inspectorTrackLabelEl) {
+        this.inspectorTrackLabelEl.textContent = "Master Bus Kimenet";
+      }
+
+      // 3. Gyorsválasztó gombok deaktiválása
+      if (this.inspectorQuickTracksEl) {
+        this.inspectorQuickTracksEl.querySelectorAll(".quick-track-btn").forEach((btn) => {
+          btn.classList.remove("active");
+        });
+      }
+
+      // 4. Betöltjük a Master EQ-t és Master EFX-et
+      this.loadEqParamsToInspector("master");
+      this.loadEfxParamsToInspector("master");
+      return;
+    }
+
     const trackObj = this.tracks.find((t) => t.id === trackId);
     const label = trackObj ? trackObj.label : trackId;
-    const note = trackObj ? trackObj.note : "";
 
-    // 1. Frissítjük a szekvenszer aktív sáv feliratát
+    // 1. Frissítjük a szekvenszer aktív sáv nevét
     if (this.activeTrackTagEl) {
       this.activeTrackTagEl.textContent = label;
     }
 
     // 2. Frissítjük az Inspector címsorát
     if (this.inspectorTrackLabelEl) {
-      this.inspectorTrackLabelEl.textContent = `${label} [Note ${note}]`;
+      this.inspectorTrackLabelEl.textContent = `${label}`;
     }
 
     // 3. Kiemeljük a gyorsválasztó gombot
@@ -647,24 +708,22 @@ export class SequencerUI {
       });
     }
 
-    // 4. Kiemeljük a szekvenszer rács sorát
-    if (this.gridEl) {
-      this.gridEl.querySelectorAll(".track-row").forEach((row) => {
-        row.classList.toggle("selected", row.dataset.trackId === trackId);
-      });
-    }
-
-    // 5. Kiemeljük a mixer csatornasávját
+    // 4. Kiemeljük a mixer csatornasávját
     if (this.mixerChannelsEl) {
       this.mixerChannelsEl.querySelectorAll(".channel-strip").forEach((strip) => {
         strip.classList.toggle("selected", strip.dataset.trackId === trackId);
       });
     }
 
-    // 6. Betöltjük az Inspector mindhárom fülének paramétereit
+    // 5. Betöltjük az Inspector mindhárom fülének paramétereit
     this.loadVoiceParamsToInspector(trackId);
     this.loadEqParamsToInspector(trackId);
     this.loadEfxParamsToInspector(trackId);
+
+    // 6. Újrarajzoljuk a fókuszált 3-soros szekvenszer nézetet erre a sávra!
+    if (this.pattern && this.tracks && this.sequencer) {
+      this.renderGrid(this.pattern, this.tracks, this.currentPage, trackId, this.probabilities, this.sequencer);
+    }
   }
 
   renderQuickTrackPills(tracks) {
@@ -688,16 +747,24 @@ export class SequencerUI {
     });
   }
 
-  // --- Szekvenszer rács kirajzolása az aktuális 16 lépéses oldalhoz (0-16, 17-32, 33-48, 49-64) ---
-  renderGrid(pattern, tracks, currentPage = this.currentPage) {
+  // --- FÓKUSZÁLT SZEKVENSZER NÉZET: 3 Különálló Sor (Gate, Velocity, Probability) ---
+  renderGrid(pattern, tracks, currentPage = this.currentPage, selectedTrackId = this.selectedTrackId, probabilities = [], sequencer = null) {
     this.tracks = tracks;
     this.pattern = pattern;
+    this.probabilities = probabilities;
     this.currentPage = currentPage;
+    if (sequencer) this.sequencer = sequencer;
     this.gridEl.innerHTML = "";
 
-    if (!this.selectedTrackId && tracks.length > 0) {
+    // Ha nincs kiválasztott sáv, az első hangszer sávot választjuk
+    if ((!selectedTrackId || selectedTrackId === "master") && tracks.length > 0) {
       this.selectedTrackId = tracks[0].id;
+    } else if (selectedTrackId) {
+      this.selectedTrackId = selectedTrackId;
     }
+
+    const trackIdx = Math.max(0, tracks.findIndex((t) => t.id === this.selectedTrackId));
+    const currentTrack = tracks[trackIdx] || tracks[0];
 
     // Gyorsváltó gombok az Inspectorban
     this.renderQuickTrackPills(tracks);
@@ -705,173 +772,291 @@ export class SequencerUI {
     // Oldal gombok aktív állapotának frissítése
     this.setActivePage(this.currentPage);
 
-    // Lépésszámozás fejléc az adott oldalhoz (pl. 1..16, 17..32, 33..48, 49..64)
-    const stepOffset = this.currentPage * PAGE_STEPS;
-    const header = document.createElement("div");
-    header.className = "step-header";
+    // Sáv körhatár beállításainak betöltése a fejlécbe
+    const trackSettings = this.sequencer ? this.sequencer.getTrackSettings(trackIdx) : { startStep: 1, endStep: 16, direction: "forward" };
+    this.updateTrackLoopControls(trackSettings);
 
-    const spacer = document.createElement("div");
-    spacer.textContent = `Sávok (${tracks.length}) / Note`;
-    spacer.style.fontSize = "0.68rem";
-    spacer.style.color = "var(--muted)";
-    spacer.style.paddingLeft = "4px";
-    header.appendChild(spacer);
+    if (this.activeTrackTagEl && currentTrack) {
+      this.activeTrackTagEl.textContent = currentTrack.label;
+    }
+
+    const stepOffset = this.currentPage * PAGE_STEPS;
+    const minLoopS = Math.min(trackSettings.startStep, trackSettings.endStep) - 1;
+    const maxLoopS = Math.max(trackSettings.startStep, trackSettings.endStep) - 1;
+
+    // Fő konténer
+    const container = document.createElement("div");
+    container.className = "focused-seq-container";
+
+    // FEJLÉC SOR: Lépésszámozás (1..16, 17..32 stb.)
+    const headerRow = document.createElement("div");
+    headerRow.className = "focused-seq-row focused-seq-header";
+
+    const headerMeta = document.createElement("div");
+    headerMeta.className = "seq-row-meta";
+    headerMeta.innerHTML = `
+      <div class="seq-row-title">Lépések</div>
+      <div class="seq-row-desc">${stepOffset + 1}–${stepOffset + 16}. lépés</div>
+    `;
+    headerRow.appendChild(headerMeta);
 
     for (let s = 0; s < PAGE_STEPS; s++) {
-      const div = document.createElement("div");
-      div.className = "beat-num";
-      div.dataset.stepIndex = String(stepOffset + s);
-      div.textContent = stepOffset + s + 1;
-      header.appendChild(div);
-    }
-    this.gridEl.appendChild(header);
+      const stepIdx = stepOffset + s;
+      const cell = document.createElement("div");
+      cell.className = "beat-cell";
+      cell.dataset.stepIndex = String(stepIdx);
+      cell.textContent = stepIdx + 1;
 
-    // Sávok sora
-    tracks.forEach((track, tIdx) => {
-      const row = document.createElement("div");
-      row.className = "track-row";
-      row.dataset.trackId = track.id;
-      if (track.id === this.selectedTrackId) {
-        row.classList.add("selected");
+      if (stepIdx >= minLoopS && stepIdx <= maxLoopS) {
+        cell.classList.add("in-loop");
+      } else {
+        cell.classList.add("out-of-loop");
       }
+      headerRow.appendChild(cell);
+    }
+    container.appendChild(headerRow);
 
-      // Sávnév és kattintás a kiválasztáshoz
-      const meta = document.createElement("div");
-      meta.className = "track-meta";
-      meta.title = `Kattints a kiválasztáshoz: ${track.label}`;
+    // 1. SOR: 🥁 Lépés lerakás / Gate (ON / OFF)
+    const gateRow = document.createElement("div");
+    gateRow.className = "focused-seq-row";
 
-      const name = document.createElement("div");
-      name.className = "track-name";
-      name.textContent = track.label.split("(")[0].trim();
+    const gateMeta = document.createElement("div");
+    gateMeta.className = "seq-row-meta";
+    gateMeta.innerHTML = `
+      <div class="seq-row-title">🥁 Lerakás (Gate)</div>
+      <div class="seq-row-desc">Be / Ki kapcsolás</div>
+    `;
+    gateRow.appendChild(gateMeta);
 
-      const noteInfo = document.createElement("div");
-      noteInfo.className = "track-note";
-      noteInfo.textContent = `Note: ${track.note}`;
+    for (let s = 0; s < PAGE_STEPS; s++) {
+      const stepIdx = stepOffset + s;
+      const vel = pattern[trackIdx] ? pattern[trackIdx][stepIdx] : 0;
 
-      meta.appendChild(name);
-      meta.appendChild(noteInfo);
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "step-gate-btn";
+      btn.dataset.stepIndex = String(stepIdx);
 
-      meta.addEventListener("click", () => {
-        this.selectTrack(track.id);
+      if (vel > 0) btn.classList.add("active");
+      if (stepIdx < minLoopS || stepIdx > maxLoopS) btn.classList.add("out-of-loop");
+
+      btn.innerHTML = `
+        <span class="step-led"></span>
+        <span style="font-size:0.75rem;font-weight:700;">${stepIdx + 1}</span>
+      `;
+
+      btn.addEventListener("click", () => {
+        if (this.onStepClick) {
+          const newVel = this.onStepClick(trackIdx, stepIdx, btn);
+          btn.classList.toggle("active", newVel > 0);
+          // Frissítjük a kapcsolódó velocity fader értéket is
+          const velSlot = container.querySelector(`.step-fader-slot.velocity[data-step-index="${stepIdx}"]`);
+          if (velSlot) {
+            velSlot.querySelector(".step-fader-fill").style.height = `${(newVel / 127) * 100}%`;
+            velSlot.querySelector(".step-fader-val").textContent = String(newVel);
+          }
+        }
       });
 
-      row.appendChild(meta);
-
-      // 16 Lépés gomb a megjelenített oldalhoz (0-127 MIDI Velocity)
-      for (let s = 0; s < PAGE_STEPS; s++) {
-        const stepIdx = stepOffset + s;
-        const btn = document.createElement("button");
-        btn.type = "button";
-        const vel = pattern[tIdx] ? pattern[tIdx][stepIdx] : 0;
-
-        btn.className = "step-btn";
-        btn.dataset.stepIndex = String(stepIdx);
-        btn.setAttribute("aria-label", `${track.label} - ${stepIdx + 1}. lépés (Velocity: ${vel})`);
-
-        const labelSpan = document.createElement("span");
-        labelSpan.className = "step-label";
-        btn.appendChild(labelSpan);
-
-        const bar = document.createElement("div");
-        bar.className = "step-bar";
-        btn.appendChild(bar);
-
-        this.applyStepVelocityVisual(btn, vel);
-
-        // Kattintás és egérhúzás (Drag-to-velocity 0..127)
-        btn.addEventListener("mousedown", (e) => {
-          this.selectTrack(track.id);
-
-          if (e.button === 2) {
-            e.preventDefault();
-            this.onStepRightClick(tIdx, stepIdx, btn);
-            return;
+      btn.addEventListener("contextmenu", (e) => {
+        e.preventDefault();
+        if (this.onStepRightClick) {
+          this.onStepRightClick(trackIdx, stepIdx, btn);
+          btn.classList.remove("active");
+          const velSlot = container.querySelector(`.step-fader-slot.velocity[data-step-index="${stepIdx}"]`);
+          if (velSlot) {
+            velSlot.querySelector(".step-fader-fill").style.height = "0%";
+            velSlot.querySelector(".step-fader-val").textContent = "0";
           }
-
-          if (e.button === 0) {
-            let currentVel = pattern[tIdx] ? pattern[tIdx][stepIdx] : 0;
-            let startVel = currentVel > 0 ? currentVel : 100;
-            const startY = e.clientY;
-            let moved = false;
-
-            const onMouseMove = (moveEvent) => {
-              const deltaY = startY - moveEvent.clientY;
-              if (Math.abs(deltaY) > 3) moved = true;
-              const newVel = Math.max(1, Math.min(127, Math.round(startVel + deltaY * 1.5)));
-              this.onStepVelocityChange(tIdx, stepIdx, newVel, btn);
-            };
-
-            const onMouseUp = () => {
-              window.removeEventListener("mousemove", onMouseMove);
-              window.removeEventListener("mouseup", onMouseUp);
-
-              if (!moved) {
-                this.onStepClick(tIdx, stepIdx, btn);
-              }
-            };
-
-            window.addEventListener("mousemove", onMouseMove);
-            window.addEventListener("mouseup", onMouseUp);
-          }
-        });
-
-        // Egérgörgő finomhangolás (+/- 5 velocity)
-        btn.addEventListener("wheel", (e) => {
-          e.preventDefault();
-          const cur = pattern[tIdx] ? pattern[tIdx][stepIdx] : 0;
-          const delta = e.deltaY < 0 ? 5 : -5;
-          const target = Math.max(0, Math.min(127, cur + delta));
-          this.onStepVelocityChange(tIdx, stepIdx, target, btn);
-        });
-
-        btn.addEventListener("contextmenu", (e) => {
-          e.preventDefault();
-        });
-
-        row.appendChild(btn);
-      }
-
-      this.gridEl.appendChild(row);
-    });
-
-    // Frissítjük a kiválasztott sáv adatait az Inspectorban
-    this.selectTrack(this.selectedTrackId);
-  }
-
-  // 0-127 MIDI Velocity vizuális magasság és szám
-  applyStepVelocityVisual(btn, vel) {
-    const bar = btn.querySelector(".step-bar");
-    const label = btn.querySelector(".step-label");
-
-    if (vel <= 0) {
-      if (bar) {
-        bar.style.height = "0%";
-        bar.style.background = "transparent";
-      }
-      if (label) label.textContent = "";
-      btn.classList.remove("active");
-    } else {
-      btn.classList.add("active");
-      const pct = Math.max(10, Math.min(100, Math.round((vel / 127) * 100)));
-      if (bar) {
-        bar.style.height = `${pct}%`;
-        if (vel >= 106) {
-          bar.style.background = "var(--vel-high)";
-        } else if (vel >= 71) {
-          bar.style.background = "var(--vel-med)";
-        } else {
-          bar.style.background = "var(--vel-soft)";
         }
-      }
-      if (label) label.textContent = String(vel);
+      });
+
+      gateRow.appendChild(btn);
     }
+    container.appendChild(gateRow);
+
+    // 2. SOR: ⚡ Velocity (0–127) KÜLÖN SORBAN
+    const velRow = document.createElement("div");
+    velRow.className = "focused-seq-row";
+
+    const velMeta = document.createElement("div");
+    velMeta.className = "seq-row-meta";
+    velMeta.innerHTML = `
+      <div class="seq-row-title">⚡ Velocity</div>
+      <div class="seq-row-desc">0–127 MIDI Dinamika</div>
+    `;
+    velRow.appendChild(velMeta);
+
+    for (let s = 0; s < PAGE_STEPS; s++) {
+      const stepIdx = stepOffset + s;
+      const vel = pattern[trackIdx] ? pattern[trackIdx][stepIdx] : 0;
+
+      const slot = document.createElement("div");
+      slot.className = "step-fader-slot velocity";
+      slot.dataset.stepIndex = String(stepIdx);
+      if (stepIdx < minLoopS || stepIdx > maxLoopS) slot.classList.add("out-of-loop");
+
+      const fill = document.createElement("div");
+      fill.className = "step-fader-fill";
+      fill.style.height = `${(vel / 127) * 100}%`;
+      slot.appendChild(fill);
+
+      const valLabel = document.createElement("div");
+      valLabel.className = "step-fader-val";
+      valLabel.textContent = String(vel);
+      slot.appendChild(valLabel);
+
+      // Pointer húzás a velocity beállításához (0..127)
+      let isDragging = false;
+      const handleVelPointer = (clientY) => {
+        const rect = slot.getBoundingClientRect();
+        const frac = Math.max(0, Math.min(1, 1 - (clientY - rect.top) / rect.height));
+        const newVel = Math.round(frac * 127);
+        fill.style.height = `${(newVel / 127) * 100}%`;
+        valLabel.textContent = String(newVel);
+
+        if (this.onStepVelocityChange) {
+          this.onStepVelocityChange(trackIdx, stepIdx, newVel);
+        }
+        // Ha > 0, aktiváljuk a gate gombot is
+        const gateBtn = container.querySelector(`.step-gate-btn[data-step-index="${stepIdx}"]`);
+        if (gateBtn) {
+          gateBtn.classList.toggle("active", newVel > 0);
+        }
+      };
+
+      slot.addEventListener("pointerdown", (e) => {
+        if (e.button !== 0) return;
+        isDragging = true;
+        slot.setPointerCapture(e.pointerId);
+        handleVelPointer(e.clientY);
+      });
+
+      slot.addEventListener("pointermove", (e) => {
+        if (!isDragging) return;
+        handleVelPointer(e.clientY);
+      });
+
+      const onPointerEnd = (e) => {
+        if (!isDragging) return;
+        isDragging = false;
+        try { slot.releasePointerCapture(e.pointerId); } catch (_) {}
+      };
+      slot.addEventListener("pointerup", onPointerEnd);
+      slot.addEventListener("pointercancel", onPointerEnd);
+
+      // Egérgörgő finomhangolás (+/- 5 velocity)
+      slot.addEventListener("wheel", (e) => {
+        e.preventDefault();
+        const cur = pattern[trackIdx] ? pattern[trackIdx][stepIdx] : 0;
+        const delta = e.deltaY < 0 ? 5 : -5;
+        const newVel = Math.max(0, Math.min(127, cur + delta));
+        fill.style.height = `${(newVel / 127) * 100}%`;
+        valLabel.textContent = String(newVel);
+        if (this.onStepVelocityChange) {
+          this.onStepVelocityChange(trackIdx, stepIdx, newVel);
+        }
+        const gateBtn = container.querySelector(`.step-gate-btn[data-step-index="${stepIdx}"]`);
+        if (gateBtn) {
+          gateBtn.classList.toggle("active", newVel > 0);
+        }
+      });
+
+      velRow.appendChild(slot);
+    }
+    container.appendChild(velRow);
+
+    // 3. SOR: 🎲 Valószínűség (0–100%) KÜLÖN SORBAN
+    const probRow = document.createElement("div");
+    probRow.className = "focused-seq-row";
+
+    const probMeta = document.createElement("div");
+    probMeta.className = "seq-row-meta";
+    probMeta.innerHTML = `
+      <div class="seq-row-title">🎲 Valószínűség</div>
+      <div class="seq-row-desc">0–100% Lejátszási esély</div>
+    `;
+    probRow.appendChild(probMeta);
+
+    for (let s = 0; s < PAGE_STEPS; s++) {
+      const stepIdx = stepOffset + s;
+      const prob = (probabilities && probabilities[trackIdx]) ? probabilities[trackIdx][stepIdx] : 100;
+
+      const slot = document.createElement("div");
+      slot.className = "step-fader-slot probability";
+      slot.dataset.stepIndex = String(stepIdx);
+      if (stepIdx < minLoopS || stepIdx > maxLoopS) slot.classList.add("out-of-loop");
+
+      const fill = document.createElement("div");
+      fill.className = "step-fader-fill";
+      fill.style.height = `${prob}%`;
+      slot.appendChild(fill);
+
+      const valLabel = document.createElement("div");
+      valLabel.className = "step-fader-val";
+      valLabel.textContent = `${prob}%`;
+      slot.appendChild(valLabel);
+
+      // Pointer húzás a valószínűség beállításához (0..100%)
+      let isDragging = false;
+      const handleProbPointer = (clientY) => {
+        const rect = slot.getBoundingClientRect();
+        const frac = Math.max(0, Math.min(1, 1 - (clientY - rect.top) / rect.height));
+        const newProb = Math.round(frac * 100);
+        fill.style.height = `${newProb}%`;
+        valLabel.textContent = `${newProb}%`;
+
+        if (this.onStepProbabilityChange) {
+          this.onStepProbabilityChange(trackIdx, stepIdx, newProb);
+        }
+      };
+
+      slot.addEventListener("pointerdown", (e) => {
+        if (e.button !== 0) return;
+        isDragging = true;
+        slot.setPointerCapture(e.pointerId);
+        handleProbPointer(e.clientY);
+      });
+
+      slot.addEventListener("pointermove", (e) => {
+        if (!isDragging) return;
+        handleProbPointer(e.clientY);
+      });
+
+      const onPointerEnd = (e) => {
+        if (!isDragging) return;
+        isDragging = false;
+        try { slot.releasePointerCapture(e.pointerId); } catch (_) {}
+      };
+      slot.addEventListener("pointerup", onPointerEnd);
+      slot.addEventListener("pointercancel", onPointerEnd);
+
+      // Egérgörgő finomhangolás (+/- 5%)
+      slot.addEventListener("wheel", (e) => {
+        e.preventDefault();
+        const cur = (probabilities && probabilities[trackIdx]) ? probabilities[trackIdx][stepIdx] : 100;
+        const delta = e.deltaY < 0 ? 5 : -5;
+        const newProb = Math.max(0, Math.min(100, cur + delta));
+        fill.style.height = `${newProb}%`;
+        valLabel.textContent = `${newProb}%`;
+        if (this.onStepProbabilityChange) {
+          this.onStepProbabilityChange(trackIdx, stepIdx, newProb);
+        }
+      });
+
+      probRow.appendChild(slot);
+    }
+    container.appendChild(probRow);
+
+    this.gridEl.appendChild(container);
   }
 
-  // --- Mixer Konzol Kirajzolása (DAW stílusú, tágas függőleges hangerő fader, pan, mute/solo) ---
+  // --- Mixer Konzol Kirajzolása (Dobhangok Neveivel és Dedikált MASTER sávval) ---
   renderMixer(tracks, synth) {
     if (!this.mixerChannelsEl) return;
     this.mixerChannelsEl.innerHTML = "";
 
+    // 1. Dobhang csatornasávok kirajzolása
     tracks.forEach((track) => {
       const ch = synth ? synth.getOrCreateChannel(track.id) : null;
       const strip = document.createElement("div");
@@ -881,27 +1066,21 @@ export class SequencerUI {
         strip.classList.add("selected");
       }
 
-      // 1. Fejléc: Név és Note (kattintásra kiválasztja a sávot az Inspectorban)
+      // Fejléc: Csak a hangszer neve! (NEM a note szám)
       const title = document.createElement("div");
       title.className = "ch-title";
       title.title = track.label;
       title.textContent = track.label.split("(")[0].trim();
 
-      const badge = document.createElement("div");
-      badge.className = "ch-badge";
-      badge.textContent = `N: ${track.note}`;
-
       strip.addEventListener("click", (e) => {
-        // Ha nem gombon vagy faderen kattintottak, kijelöljük
         if (!e.target.closest(".fader-slot") && !e.target.closest("button") && !e.target.closest("input")) {
           this.selectTrack(track.id);
         }
       });
 
       strip.appendChild(title);
-      strip.appendChild(badge);
 
-      // 2. Panorama csúszka: VÍZSZINTESEN MOZOG (◄ L | C | R ►)
+      // Panorama csúszka
       const panGroup = document.createElement("div");
       panGroup.className = "pan-group";
 
@@ -927,7 +1106,6 @@ export class SequencerUI {
         if (synth) synth.setTrackPan(track.id, val);
       });
 
-      // Dupla kattintás a Pan-ra: visszaugrik Center-re
       panSlider.addEventListener("dblclick", () => {
         panSlider.value = "0";
         panHeader.querySelector(".pan-val").textContent = "C";
@@ -938,11 +1116,10 @@ export class SequencerUI {
       panGroup.appendChild(panSlider);
       strip.appendChild(panGroup);
 
-      // 3. DAW FÜGGŐLEGES HANGERŐ FADER (Tágas, precíz, egérhúzásra és görgetésre reagáló)
+      // DAW Fader
       const faderContainer = document.createElement("div");
       faderContainer.className = "fader-vertical-container";
 
-      // Bal oldali decibel referencia osztások
       const scaleEl = document.createElement("div");
       scaleEl.className = "fader-scale";
       scaleEl.innerHTML = `
@@ -954,7 +1131,6 @@ export class SequencerUI {
       `;
       faderContainer.appendChild(scaleEl);
 
-      // Fader ágy / sín
       const faderSlot = document.createElement("div");
       faderSlot.className = "fader-slot";
       faderSlot.dataset.trackId = track.id;
@@ -978,18 +1154,15 @@ export class SequencerUI {
       faderContainer.appendChild(faderSlot);
       strip.appendChild(faderContainer);
 
-      // Decibel kijelző badge közvetlenül a fader alatt
       const dbBadge = document.createElement("div");
       dbBadge.className = "fader-db-badge";
-      dbBadge.title = "Dupla kattintás: 0.0 dB visszaállítás";
+      dbBadge.title = "Dupla kattintás: 0.0 dB";
       strip.appendChild(dbBadge);
 
-      // Kezdeti hangerő pozíció és felirat beállítása
       const initialVol = ch ? ch.volume : 1.0;
       const updateFaderVisual = (vol) => {
-        const frac = this.volToFrac(vol); // 0.0 .. 1.0
+        const frac = this.volToFrac(vol);
         const pct = frac * 100;
-        // A sapka magassága 16px, a sín 108px. Margó: 6px felül és alul
         fill.style.height = `calc(${pct}% * 0.88)`;
         cap.style.bottom = `clamp(2px, calc(${pct}% - 8px), calc(100% - 18px))`;
         dbBadge.textContent = this.volToDbText(vol);
@@ -997,11 +1170,9 @@ export class SequencerUI {
       };
       updateFaderVisual(initialVol);
 
-      // Precíz Pointer (Egér / Érintés) Eseménykezelés
       let isDragging = false;
       const handlePointer = (clientY) => {
         const rect = faderSlot.getBoundingClientRect();
-        // A sín 6px alsó és felső paddingje közötti hasznos tartomány
         const usableTop = rect.top + 8;
         const usableBottom = rect.bottom - 8;
         const clampedY = Math.max(usableTop, Math.min(usableBottom, clientY));
@@ -1028,14 +1199,11 @@ export class SequencerUI {
       const onPointerEnd = (e) => {
         if (!isDragging) return;
         isDragging = false;
-        try {
-          faderSlot.releasePointerCapture(e.pointerId);
-        } catch (_) {}
+        try { faderSlot.releasePointerCapture(e.pointerId); } catch (_) {}
       };
       faderSlot.addEventListener("pointerup", onPointerEnd);
       faderSlot.addEventListener("pointercancel", onPointerEnd);
 
-      // Dupla kattintás a faderre vagy a badge-re: Azonnali visszaállítás 0 dB-re (vol = 1.0)
       const resetToUnity = () => {
         updateFaderVisual(1.0);
         if (synth) synth.setTrackVolume(track.id, 1.0);
@@ -1043,7 +1211,6 @@ export class SequencerUI {
       faderSlot.addEventListener("dblclick", resetToUnity);
       dbBadge.addEventListener("dblclick", resetToUnity);
 
-      // Egérgörgő finomhangolás (+/- 0.04 lépésekkel)
       faderSlot.addEventListener("wheel", (e) => {
         e.preventDefault();
         const currentChannel = synth ? synth.getOrCreateChannel(track.id) : null;
@@ -1054,7 +1221,7 @@ export class SequencerUI {
         if (synth) synth.setTrackVolume(track.id, newVol);
       });
 
-      // 4. Mute és Solo gombok SZIGORÚAN ALUL
+      // Mute / Solo Gombok
       const btnsGroup = document.createElement("div");
       btnsGroup.className = "ch-bottom-btns";
 
@@ -1088,13 +1255,206 @@ export class SequencerUI {
 
       this.mixerChannelsEl.appendChild(strip);
     });
+
+    // 2. DEDIKÁLT MASTER CSATORNASÁV A JOBB OLDALON
+    const masterCh = synth ? synth.getOrCreateChannel("master") : null;
+    const masterStrip = document.createElement("div");
+    masterStrip.className = "channel-strip master-strip";
+    masterStrip.dataset.trackId = "master";
+    if (this.selectedTrackId === "master") {
+      masterStrip.classList.add("selected");
+    }
+
+    const masterTitle = document.createElement("div");
+    masterTitle.className = "ch-title";
+    masterTitle.textContent = "MASTER BUS";
+    masterTitle.title = "Kattints a Master effektek és EQ beállításához";
+    masterStrip.appendChild(masterTitle);
+
+    masterStrip.addEventListener("click", (e) => {
+      if (!e.target.closest(".fader-slot") && !e.target.closest("button") && !e.target.closest("input")) {
+        this.selectTrack("master");
+      }
+    });
+
+    // Master Pan
+    const mPanGroup = document.createElement("div");
+    mPanGroup.className = "pan-group";
+    const mPanHeader = document.createElement("div");
+    mPanHeader.className = "pan-header";
+    mPanHeader.innerHTML = `<span>Pan</span><span class="pan-val">C</span>`;
+
+    const formatPan = (p) => p === 0 ? "C" : (p < 0 ? `L${Math.round(Math.abs(p) * 50)}` : `R${Math.round(p * 50)}`);
+
+    const mPanSlider = document.createElement("input");
+    mPanSlider.type = "range";
+    mPanSlider.className = "pan-slider";
+    mPanSlider.min = "-1";
+    mPanSlider.max = "1";
+    mPanSlider.step = "0.05";
+    const initialMPan = masterCh ? masterCh.pan : 0;
+    mPanSlider.value = String(initialMPan);
+    mPanHeader.querySelector(".pan-val").textContent = formatPan(initialMPan);
+
+    mPanSlider.addEventListener("input", (e) => {
+      const val = Number(e.target.value);
+      mPanHeader.querySelector(".pan-val").textContent = formatPan(val);
+      if (synth) synth.setTrackPan("master", val);
+    });
+
+    mPanSlider.addEventListener("dblclick", () => {
+      mPanSlider.value = "0";
+      mPanHeader.querySelector(".pan-val").textContent = "C";
+      if (synth) synth.setTrackPan("master", 0);
+    });
+
+    mPanGroup.appendChild(mPanHeader);
+    mPanGroup.appendChild(mPanSlider);
+    masterStrip.appendChild(mPanGroup);
+
+    // Master Fader
+    const mFaderContainer = document.createElement("div");
+    mFaderContainer.className = "fader-vertical-container";
+
+    const mScaleEl = document.createElement("div");
+    mScaleEl.className = "fader-scale";
+    mScaleEl.innerHTML = `
+      <span class="plus">+3</span>
+      <span class="zero">0</span>
+      <span>-6</span>
+      <span>-12</span>
+      <span>-∞</span>
+    `;
+    mFaderContainer.appendChild(mScaleEl);
+
+    const mFaderSlot = document.createElement("div");
+    mFaderSlot.className = "fader-slot";
+    mFaderSlot.dataset.trackId = "master";
+    mFaderSlot.tabIndex = 0;
+
+    const mGroove = document.createElement("div");
+    mGroove.className = "fader-groove";
+    mFaderSlot.appendChild(mGroove);
+
+    const mFill = document.createElement("div");
+    mFill.className = "fader-fill";
+    mFaderSlot.appendChild(mFill);
+
+    const mCap = document.createElement("div");
+    mCap.className = "fader-cap";
+    const mCapLine = document.createElement("div");
+    mCapLine.className = "fader-cap-line";
+    mCap.appendChild(mCapLine);
+    mFaderSlot.appendChild(mCap);
+
+    mFaderContainer.appendChild(mFaderSlot);
+    masterStrip.appendChild(mFaderContainer);
+
+    const mDbBadge = document.createElement("div");
+    mDbBadge.className = "fader-db-badge";
+    mDbBadge.title = "Dupla kattintás: 0.0 dB";
+    masterStrip.appendChild(mDbBadge);
+
+    const initialMVol = masterCh ? masterCh.volume : 0.9;
+    const updateMFaderVisual = (vol) => {
+      const frac = this.volToFrac(vol);
+      const pct = frac * 100;
+      mFill.style.height = `calc(${pct}% * 0.88)`;
+      mCap.style.bottom = `clamp(2px, calc(${pct}% - 8px), calc(100% - 18px))`;
+      mDbBadge.textContent = this.volToDbText(vol);
+      mFaderSlot.setAttribute("aria-valuenow", vol.toFixed(2));
+    };
+    updateMFaderVisual(initialMVol);
+
+    let isMDragging = false;
+    const handleMPointer = (clientY) => {
+      const rect = mFaderSlot.getBoundingClientRect();
+      const usableTop = rect.top + 8;
+      const usableBottom = rect.bottom - 8;
+      const clampedY = Math.max(usableTop, Math.min(usableBottom, clientY));
+      const frac = 1 - (clampedY - usableTop) / (usableBottom - usableTop);
+      const newVol = Math.round(this.fracToVol(frac) * 100) / 100;
+
+      updateMFaderVisual(newVol);
+      if (synth) synth.setTrackVolume("master", newVol);
+    };
+
+    mFaderSlot.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      isMDragging = true;
+      mFaderSlot.setPointerCapture(e.pointerId);
+      this.selectTrack("master");
+      handleMPointer(e.clientY);
+    });
+
+    mFaderSlot.addEventListener("pointermove", (e) => {
+      if (!isMDragging) return;
+      handleMPointer(e.clientY);
+    });
+
+    const onMPointerEnd = (e) => {
+      if (!isMDragging) return;
+      isMDragging = false;
+      try { mFaderSlot.releasePointerCapture(e.pointerId); } catch (_) {}
+    };
+    mFaderSlot.addEventListener("pointerup", onMPointerEnd);
+    mFaderSlot.addEventListener("pointercancel", onMPointerEnd);
+
+    const resetMUnity = () => {
+      updateMFaderVisual(1.0);
+      if (synth) synth.setTrackVolume("master", 1.0);
+    };
+    mFaderSlot.addEventListener("dblclick", resetMUnity);
+    mDbBadge.addEventListener("dblclick", resetMUnity);
+
+    mFaderSlot.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      const curVol = masterCh ? masterCh.volume : 0.9;
+      const delta = e.deltaY < 0 ? 0.04 : -0.04;
+      const newVol = Math.max(0, Math.min(1.5, Math.round((curVol + delta) * 100) / 100));
+      updateMFaderVisual(newVol);
+      if (synth) synth.setTrackVolume("master", newVol);
+    });
+
+    // Master Mute
+    const mBtnsGroup = document.createElement("div");
+    mBtnsGroup.className = "ch-bottom-btns";
+
+    const mMuteBtn = document.createElement("button");
+    mMuteBtn.type = "button";
+    mMuteBtn.className = "btn-ms mute";
+    mMuteBtn.textContent = "MUTE";
+    mMuteBtn.style.flex = "1";
+    mMuteBtn.title = "Master Némítás (Mute)";
+    if (masterCh && masterCh.muted) mMuteBtn.classList.add("active");
+
+    mMuteBtn.addEventListener("click", () => {
+      const isMuted = mMuteBtn.classList.toggle("active");
+      if (synth) synth.setTrackMute("master", isMuted);
+    });
+
+    mBtnsGroup.appendChild(mMuteBtn);
+    masterStrip.appendChild(mBtnsGroup);
+
+    this.mixerChannelsEl.appendChild(masterStrip);
   }
 
-  // --- Playhead lépés-kijelzés és LED oldal-követés ---
-  updatePlayhead(currentStep, isPlaying, currentPage = this.currentPage, autoFollow = this.autoFollow) {
-    const playPage = (isPlaying && currentStep >= 0) ? Math.floor(currentStep / PAGE_STEPS) : -1;
+  // --- Playhead lépés-kijelzés az aktuálisan kiválasztott sávhoz ---
+  updatePlayhead(stepEvents, globalStep, isPlaying) {
+    // Keressük meg a kiválasztott sáv aktuális lépését
+    let activeStep = -1;
+    if (isPlaying) {
+      if (Array.isArray(stepEvents)) {
+        const ev = stepEvents.find((e) => e.track && e.track.id === this.selectedTrackId);
+        activeStep = ev ? ev.step : globalStep;
+      } else {
+        activeStep = globalStep;
+      }
+    }
 
-    // 1. Oldal gombok LED-jeinek frissítése (mind a 4 oldalon világít a megfelelő zöld LED)
+    const playPage = activeStep >= 0 ? Math.floor(activeStep / PAGE_STEPS) : -1;
+
+    // 1. Oldal gombok LED-jeinek frissítése
     if (this.pageBtns) {
       this.pageBtns.forEach((btn) => {
         const pIdx = Number(btn.dataset.page);
@@ -1105,20 +1465,20 @@ export class SequencerUI {
       });
     }
 
-    // 2. Auto-követés: ha be van pipálva, és átértünk egy másik oldalra, váltsunk nézetet automatikusan!
-    if (autoFollow && isPlaying && playPage >= 0 && playPage !== this.currentPage) {
+    // 2. Auto-követés
+    if (this.autoFollow && isPlaying && playPage >= 0 && playPage !== this.currentPage) {
       if (this.onPageChange) {
         this.onPageChange(playPage);
       }
       return;
     }
 
-    // 3. A rács aktuális lépésének kiemelése, ha a lejátszófej a látható oldalon tartózkodik
+    // 3. A rács aktuális lépésének kiemelése a látható oldalon
     const isCurrentPagePlaying = isPlaying && playPage === this.currentPage;
-    const stepInPage = currentStep >= 0 ? (currentStep % PAGE_STEPS) : -1;
+    const stepInPage = activeStep >= 0 ? (activeStep % PAGE_STEPS) : -1;
 
-    const beatNums = this.gridEl.querySelectorAll(".beat-num");
-    beatNums.forEach((el, idx) => {
+    const beatCells = this.gridEl.querySelectorAll(".beat-cell");
+    beatCells.forEach((el, idx) => {
       if (isCurrentPagePlaying && idx === stepInPage) {
         el.classList.add("current");
       } else {
@@ -1126,13 +1486,22 @@ export class SequencerUI {
       }
     });
 
-    const stepBtns = this.gridEl.querySelectorAll(".step-btn");
-    stepBtns.forEach((btn, idx) => {
-      const stepIdx = idx % PAGE_STEPS;
-      if (isCurrentPagePlaying && stepIdx === stepInPage) {
+    const gateBtns = this.gridEl.querySelectorAll(".step-gate-btn");
+    gateBtns.forEach((btn, idx) => {
+      if (isCurrentPagePlaying && idx === stepInPage) {
         btn.classList.add("current");
       } else {
         btn.classList.remove("current");
+      }
+    });
+
+    const faderSlots = this.gridEl.querySelectorAll(".step-fader-slot");
+    faderSlots.forEach((slot) => {
+      const stepIdx = Number(slot.dataset.stepIndex);
+      if (isCurrentPagePlaying && stepIdx === activeStep) {
+        slot.classList.add("current");
+      } else {
+        slot.classList.remove("current");
       }
     });
   }
@@ -1240,7 +1609,7 @@ export class SequencerUI {
     } else {
       this.playBtnEl.classList.remove("playing");
       this.playBtnEl.textContent = "▶ Lejátszás";
-      this.updatePlayhead(-1, false);
+      this.updatePlayhead([], -1, false);
     }
   }
 

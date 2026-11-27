@@ -30,26 +30,28 @@ function updateStatusDisplay() {
   ui.updateStrudelSnippet(outName, profile);
 }
 
-function onStepTrigger(stepIndex, stepDurationMs) {
+function onStepTrigger(stepEvents, globalStep, stepDurationMs) {
   const channel = ui.getChannel();
   const synthEnabled = ui.isSynthEnabled();
   const profileKey = ui.getProfileKey();
-  const tracks = sequencer.tracks;
 
-  tracks.forEach((track, tIdx) => {
-    const velocity = sequencer.pattern[tIdx] ? sequencer.pattern[tIdx][stepIndex] : 0;
-    if (velocity > 0) {
-      // 1. WebMIDI kimenet (0-127 MIDI Velocity küldése)
-      midi.sendNote(track.note, velocity, channel, Math.min(120, stepDurationMs * 0.7));
+  // Minden sáv hangjának megszólaltatása a saját lejátszófeje és valószínűsége alapján
+  if (Array.isArray(stepEvents)) {
+    stepEvents.forEach((ev) => {
+      if (ev.willPlay && ev.velocity > 0) {
+        // 1. WebMIDI kimenet (0-127 MIDI Velocity küldése)
+        midi.sendNote(ev.track.note, ev.velocity, channel, Math.min(120, stepDurationMs * 0.7));
 
-      // 2. Beépített szintetizátor hang (Mixer sávon és Master FX-en át)
-      if (synthEnabled && synth) {
-        synth.trigger(track.id, velocity, profileKey);
+        // 2. Beépített szintetizátor hang (Mixer sávon és Master Buson át)
+        if (synthEnabled && synth) {
+          synth.trigger(ev.track.id, ev.velocity, profileKey);
+        }
       }
-    }
-  });
+    });
+  }
 
-  ui.updatePlayhead(stepIndex, true, sequencer.currentPage, sequencer.autoPageFollow);
+  // Frissítjük a kijelzőt a fókuszált sáv lejátszófejének pozíciójával
+  ui.updatePlayhead(stepEvents, globalStep, true);
 }
 
 function onPlayStateChange(isPlaying) {
@@ -64,7 +66,7 @@ function onPlayStateChange(isPlaying) {
   }
 
   if (!isPlaying) {
-    ui.updatePlayhead(-1, false, sequencer.currentPage, sequencer.autoPageFollow);
+    ui.updatePlayhead([], -1, false);
   }
 
   updateStatusDisplay();
@@ -78,7 +80,6 @@ async function init() {
     onPlayStateChange
   });
 
-  // Szintetizátor BPM szinkronizálása a szekvenszerrel
   synth.setBpm(sequencer.bpm);
 
   midi = new MidiService({
@@ -116,20 +117,40 @@ async function init() {
   });
 
   ui = new SequencerUI({
-    onStepClick: (trackIdx, stepIdx, btn) => {
-      const newVel = sequencer.cycleStep(trackIdx, stepIdx);
-      ui.applyStepVelocityVisual(btn, newVel);
+    onStepClick: (trackIdx, stepIdx) => {
+      return sequencer.toggleStep(trackIdx, stepIdx);
     },
-    onStepRightClick: (trackIdx, stepIdx, btn) => {
-      const newVel = sequencer.resetStep(trackIdx, stepIdx);
-      ui.applyStepVelocityVisual(btn, newVel);
+    onStepRightClick: (trackIdx, stepIdx) => {
+      sequencer.resetStep(trackIdx, stepIdx);
     },
-    onStepVelocityChange: (trackIdx, stepIdx, newVel, btn) => {
+    onStepVelocityChange: (trackIdx, stepIdx, newVel) => {
       sequencer.setStepVelocity(trackIdx, stepIdx, newVel);
-      ui.applyStepVelocityVisual(btn, newVel);
+    },
+    onStepProbabilityChange: (trackIdx, stepIdx, newProb) => {
+      sequencer.setStepProbability(trackIdx, stepIdx, newProb);
+    },
+    onTrackLoopRangeChange: (startStep, endStep) => {
+      const trackIdx = sequencer.tracks.findIndex((t) => t.id === ui.selectedTrackId);
+      if (trackIdx !== -1) {
+        sequencer.setTrackLoopRange(trackIdx, startStep, endStep);
+        ui.renderGrid(sequencer.pattern, sequencer.tracks, sequencer.currentPage, ui.selectedTrackId, sequencer.probabilities, sequencer);
+      }
+    },
+    onTrackDirectionChange: (direction) => {
+      const trackIdx = sequencer.tracks.findIndex((t) => t.id === ui.selectedTrackId);
+      if (trackIdx !== -1) {
+        sequencer.setTrackDirection(trackIdx, direction);
+      }
+    },
+    onClearTrack: () => {
+      const trackIdx = sequencer.tracks.findIndex((t) => t.id === ui.selectedTrackId);
+      if (trackIdx !== -1) {
+        sequencer.clearTrack(trackIdx);
+        ui.renderGrid(sequencer.pattern, sequencer.tracks, sequencer.currentPage, ui.selectedTrackId, sequencer.probabilities, sequencer);
+      }
     },
     onAuditionVoice: (trackId) => {
-      if (synth && ui.isSynthEnabled()) {
+      if (synth && ui.isSynthEnabled() && trackId !== "master") {
         synth.trigger(trackId, 105, ui.getProfileKey());
       }
     },
@@ -142,11 +163,11 @@ async function init() {
     },
     onClear: () => {
       sequencer.clear();
-      ui.renderGrid(sequencer.pattern, sequencer.tracks, sequencer.currentPage);
+      ui.renderGrid(sequencer.pattern, sequencer.tracks, sequencer.currentPage, ui.selectedTrackId, sequencer.probabilities, sequencer);
     },
     onPreset: () => {
       sequencer.loadDefaultPreset();
-      ui.renderGrid(sequencer.pattern, sequencer.tracks, sequencer.currentPage);
+      ui.renderGrid(sequencer.pattern, sequencer.tracks, sequencer.currentPage, ui.selectedTrackId, sequencer.probabilities, sequencer);
     },
     onSyncChange: (e) => {
       const mode = e.target.value;
@@ -167,18 +188,14 @@ async function init() {
     onPageChange: (page) => {
       sequencer.setPage(page);
       ui.setActivePage(page);
-      ui.renderGrid(sequencer.pattern, sequencer.tracks, sequencer.currentPage);
-    },
-    onLoopLengthChange: (maxSteps) => {
-      sequencer.setMaxSteps(maxSteps);
-      ui.updateLoopLengthUI(sequencer.maxSteps);
+      ui.renderGrid(sequencer.pattern, sequencer.tracks, sequencer.currentPage, ui.selectedTrackId, sequencer.probabilities, sequencer);
     },
     onAutoFollowChange: (enabled) => {
       sequencer.setAutoPageFollow(enabled);
     },
     onClearPage: () => {
       sequencer.clearPage(sequencer.currentPage);
-      ui.renderGrid(sequencer.pattern, sequencer.tracks, sequencer.currentPage);
+      ui.renderGrid(sequencer.pattern, sequencer.tracks, sequencer.currentPage, ui.selectedTrackId, sequencer.probabilities, sequencer);
     },
     onInputPortChange: (e) => {
       midi.setInput(e.target.value);
@@ -196,24 +213,21 @@ async function init() {
           ui.setChannel(profile.defaultChannel);
         }
         sequencer.setTracks(profile.tracks);
-        ui.renderGrid(sequencer.pattern, sequencer.tracks, sequencer.currentPage);
+        ui.renderGrid(sequencer.pattern, sequencer.tracks, sequencer.currentPage, sequencer.tracks[0]?.id, sequencer.probabilities, sequencer);
         ui.renderMixer(sequencer.tracks, synth);
       }
       updateStatusDisplay();
 
-      // Azonnali kick-előnézet az új dobgép hangjából
       if (synth && ui.isSynthEnabled()) {
         synth.trigger("bd", 120, profileKey);
       }
     },
-    onChannelChange: () => {
-      // Csatornaváltáskor nincs szükség újrarajzolásra
-    }
+    onChannelChange: () => {}
   });
 
   ui.setSynth(synth);
+  ui.setSequencer(sequencer);
 
-  // Dobgépek listájának betöltése a csoportosított <optgroup> struktúrával
   ui.populateDrumMachines(DRUM_PROFILES, "tr808");
 
   const initialProfile = DRUM_PROFILES.tr808;
@@ -222,9 +236,8 @@ async function init() {
 
   ui.syncTempoControls(sequencer.bpm);
   ui.syncSwingControls(sequencer.swing);
-  ui.updateLoopLengthUI(sequencer.maxSteps);
 
-  ui.renderGrid(sequencer.pattern, sequencer.tracks, sequencer.currentPage);
+  ui.renderGrid(sequencer.pattern, sequencer.tracks, sequencer.currentPage, sequencer.tracks[0]?.id, sequencer.probabilities, sequencer);
   ui.renderMixer(sequencer.tracks, synth);
   ui.updateSyncMode(sequencer.syncMode === "external");
   updateStatusDisplay();

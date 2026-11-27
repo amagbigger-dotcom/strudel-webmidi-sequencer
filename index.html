@@ -108,14 +108,32 @@
       <div class="status-box" id="midiStatus">WebMIDI inicializálás...</div>
     </header>
 
-    <!-- Fő munkafelület: Balra Kompakt Szekvenszer | Jobbra Sáv Paraméter Inspector -->
+    <!-- Fő munkafelület: Balra Fókuszált Szekvenszer (3 Sor: Lerakás, Velocity, Probability) | Jobbra Sáv Inspector -->
     <div class="studio-workspace">
-      <!-- 1. Bal oszlop: Kompakt 16-lépéses szekvenszer rács 64-step bővítéssel -->
+      <!-- 1. Bal oszlop: Sáv-fókuszált 3-soros szekvenszer (Gate + Velocity + Probability) 64-step polyrhythm vezérléssel -->
       <section class="panel-card sequencer-panel" id="sequencerPanel">
         <div class="panel-header">
           <div class="panel-title-group">
-            <h3>🥁 Szekvenszer (64-Step)</h3>
-            <span class="active-track-badge">Aktív sáv: <strong id="activeTrackTag">-</strong></span>
+            <h3>🥁 Szekvenszer: <strong id="activeTrackTag" class="active-track-name">Bass Drum (BD)</strong></h3>
+          </div>
+
+          <!-- Sáv-specifikus Körhatár (Start - End) -->
+          <div class="track-loop-group">
+            <span class="loop-label">Kör:</span>
+            <input type="number" id="trackStartStep" min="1" max="64" value="1" class="step-num-input" title="Kezdő lépés (1–64)" />
+            <span class="dash">–</span>
+            <input type="number" id="trackEndStep" min="1" max="64" value="16" class="step-num-input" title="Befejező lépés (1–64)" />
+            <span id="trackLoopLengthBadge" class="loop-badge">16 lépés</span>
+          </div>
+
+          <!-- Sáv-specifikus Lejátszási Irány (Forward, Reverse, Ping-Pong) -->
+          <div class="track-dir-group">
+            <span class="loop-label">Irány:</span>
+            <select id="trackDirectionSelect" class="loop-select" title="Lejátszási irány erre a sávra">
+              <option value="forward">▶ Előre (Forward)</option>
+              <option value="reverse">◀ Visszafele (Reverse)</option>
+              <option value="pingpong">◀▶ Ping-Pong</option>
+            </select>
           </div>
 
           <!-- 4 Váltható Oldal (Pages 1-4: 1-16, 17-32, 33-48, 49-64) -->
@@ -129,24 +147,14 @@
             </div>
           </div>
 
-          <!-- Körhossz választó (16, 32, 48, 64) -->
-          <div class="loop-length-group">
-            <label for="loopLengthSelect">Körhossz:</label>
-            <select id="loopLengthSelect" class="loop-select">
-              <option value="16" selected>16 lépés (1 oldal)</option>
-              <option value="32">32 lépés (2 oldal)</option>
-              <option value="48">48 lépés (3 oldal)</option>
-              <option value="64">64 lépés (4 oldal)</option>
-            </select>
-          </div>
-
-          <!-- Auto-követés & Oldal törlés -->
+          <!-- Auto-követés & Törlés eszközök -->
           <div class="page-tools">
             <label class="checkbox-label" title="Lejátszáskor automatikusan váltson az aktuális oldalra">
               <input type="checkbox" id="autoFollowToggle" />
               <span>Követés</span>
             </label>
-            <button type="button" id="clearPageBtn" class="btn-subtle" title="Csak ennek a 16 lépéses oldalnak a törlése">Oldal törlése</button>
+            <button type="button" id="clearPageBtn" class="btn-subtle" title="Ennek a 16 lépéses oldalnak a törlése">Oldal törlése</button>
+            <button type="button" id="clearTrackBtn" class="btn-subtle" title="A teljes 64 lépéses sáv törlése">Sáv törlése</button>
           </div>
         </div>
 
@@ -347,7 +355,7 @@
       <div class="panel-header">
         <div class="panel-title-group">
           <h3>🎚️ Dobgép Mixer Konzol</h3>
-          <span class="mixer-hint">Kattints a sáv nevére az Inspector megnyitásához · Pan: ◄ L | R ► · Hangerő: ▲ Fel | Le ▼ · M / S alul</span>
+          <span class="mixer-hint">Kattints bármelyik sávra a szekvenszer és effektek megnyitásához · Jobb szélen Master csatorna · Pan: ◄ L | R ► · Hangerő: ▲ Fel | Le ▼ · M / S alul</span>
         </div>
       </div>
 
