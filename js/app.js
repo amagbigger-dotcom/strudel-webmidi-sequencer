@@ -1,4 +1,4 @@
-import { DRUM_PROFILES, INTENSITY_VELOCITIES } from './constants.js';
+import { DRUM_PROFILES } from './constants.js';
 import { MidiService } from './midi.js';
 import { Sequencer } from './sequencer.js';
 import { SequencerUI } from './ui.js';
@@ -37,14 +37,12 @@ function onStepTrigger(stepIndex, stepDurationMs) {
   const tracks = sequencer.tracks;
 
   tracks.forEach((track, tIdx) => {
-    const level = sequencer.pattern[tIdx] ? sequencer.pattern[tIdx][stepIndex] : 0;
-    if (level > 0) {
-      const velocity = INTENSITY_VELOCITIES[level];
-
-      // 1. WebMIDI kimenet (loopMIDI / Strudel / Hardver)
+    const velocity = sequencer.pattern[tIdx] ? sequencer.pattern[tIdx][stepIndex] : 0;
+    if (velocity > 0) {
+      // 1. WebMIDI kimenet (0-127 MIDI Velocity küldése)
       midi.sendNote(track.note, velocity, channel, Math.min(120, stepDurationMs * 0.7));
 
-      // 2. Beépített szintetizátor hang
+      // 2. Beépített szintetizátor hang (Mixer sávon és Master FX-en át)
       if (synthEnabled && synth) {
         synth.trigger(track.id, velocity, profileKey);
       }
@@ -109,12 +107,32 @@ async function init() {
 
   ui = new SequencerUI({
     onStepClick: (trackIdx, stepIdx, btn) => {
-      const newLevel = sequencer.cycleStep(trackIdx, stepIdx);
-      ui.applyStepVisual(btn, newLevel);
+      const newVel = sequencer.cycleStep(trackIdx, stepIdx);
+      ui.applyStepVelocityVisual(btn, newVel);
     },
     onStepRightClick: (trackIdx, stepIdx, btn) => {
-      const newLevel = sequencer.resetStep(trackIdx, stepIdx);
-      ui.applyStepVisual(btn, newLevel);
+      const newVel = sequencer.resetStep(trackIdx, stepIdx);
+      ui.applyStepVelocityVisual(btn, newVel);
+    },
+    onStepVelocityChange: (trackIdx, stepIdx, newVel, btn) => {
+      sequencer.setStepVelocity(trackIdx, stepIdx, newVel);
+      ui.applyStepVelocityVisual(btn, newVel);
+    },
+    onFxChange: (fxName, param, value) => {
+      if (!synth) return;
+      if (fxName === "drive") {
+        if (param === "amount") synth.setDrive(value, synth.fx.drive.dryWet);
+        if (param === "dryWet") synth.setDrive(synth.fx.drive.amount, value);
+      } else if (fxName === "filter") {
+        if (param === "cutoff") synth.setFilter(value, synth.fx.filter.res, synth.fx.filter.dryWet);
+        if (param === "dryWet") synth.setFilter(synth.fx.filter.cutoff, synth.fx.filter.res, value);
+      } else if (fxName === "delay") {
+        if (param === "time") synth.setDelay(value, synth.fx.delay.feedback, synth.fx.delay.dryWet);
+        if (param === "dryWet") synth.setDelay(synth.fx.delay.time, synth.fx.delay.feedback, value);
+      } else if (fxName === "reverb") {
+        if (param === "decay") synth.setReverb(value, synth.fx.reverb.dryWet);
+        if (param === "dryWet") synth.setReverb(synth.fx.reverb.decay, value);
+      }
     },
     onPlayToggle: () => {
       if (sequencer.isPlaying) {
@@ -159,6 +177,7 @@ async function init() {
         }
         sequencer.setTracks(profile.tracks);
         ui.renderGrid(sequencer.pattern, sequencer.tracks);
+        ui.renderMixer(sequencer.tracks, synth);
       }
       updateStatusDisplay();
 
@@ -180,6 +199,7 @@ async function init() {
   sequencer.loadDefaultPreset();
 
   ui.renderGrid(sequencer.pattern, sequencer.tracks);
+  ui.renderMixer(sequencer.tracks, synth);
   ui.updateSyncMode(sequencer.syncMode === "external");
   updateStatusDisplay();
 

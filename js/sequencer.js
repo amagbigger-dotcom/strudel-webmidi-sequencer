@@ -1,4 +1,6 @@
-import { STEPS, INTENSITY_VELOCITIES } from './constants.js';
+import { STEPS } from './constants.js';
+
+export const DEFAULT_VELOCITY = 100;
 
 export class Sequencer {
   constructor({ onStepTrigger, onPlayStateChange }) {
@@ -45,10 +47,21 @@ export class Sequencer {
     }
   }
 
+  // Kattintásra: ha 0 volt, 100-ra ugrik; ha aktív volt, kikapcsol 0-ra
   cycleStep(trackIdx, stepIdx) {
     if (!this.pattern[trackIdx]) return 0;
-    this.pattern[trackIdx][stepIdx] = (this.pattern[trackIdx][stepIdx] + 1) % INTENSITY_VELOCITIES.length;
-    return this.pattern[trackIdx][stepIdx];
+    const cur = this.pattern[trackIdx][stepIdx];
+    const next = cur > 0 ? 0 : DEFAULT_VELOCITY;
+    this.pattern[trackIdx][stepIdx] = next;
+    return next;
+  }
+
+  // Folyamatos 0-127 MIDI velocity beállítása (húzás vagy görgetés)
+  setStepVelocity(trackIdx, stepIdx, vel) {
+    if (!this.pattern[trackIdx]) return 0;
+    const clamped = Math.max(0, Math.min(127, Math.round(Number(vel))));
+    this.pattern[trackIdx][stepIdx] = clamped;
+    return clamped;
   }
 
   resetStep(trackIdx, stepIdx) {
@@ -71,37 +84,37 @@ export class Sequencer {
     const ohIdx = findIdx("oh");
     const cpIdx = findIdx("cp");
 
-    // Kick 4-on-the-floor
+    // Kick 4-on-the-floor dinamikával (Accent 127 és 105)
     if (this.pattern[bdIdx]) {
-      this.pattern[bdIdx][0] = 3;
-      this.pattern[bdIdx][4] = 2;
-      this.pattern[bdIdx][8] = 3;
-      this.pattern[bdIdx][12] = 2;
+      this.pattern[bdIdx][0] = 127;
+      this.pattern[bdIdx][4] = 100;
+      this.pattern[bdIdx][8] = 127;
+      this.pattern[bdIdx][12] = 100;
     }
 
-    // Snare on 2 and 4
+    // Snare a 2-re és 4-re
     if (this.pattern[sdIdx] && sdIdx !== bdIdx) {
-      this.pattern[sdIdx][4] = 3;
-      this.pattern[sdIdx][12] = 3;
+      this.pattern[sdIdx][4] = 120;
+      this.pattern[sdIdx][12] = 120;
     }
 
-    // Closed Hat 8th notes
+    // Hi-hat 8-adok dinamikus lüktetéssel
     if (this.pattern[hhIdx] && hhIdx !== bdIdx && hhIdx !== sdIdx) {
       for (let s = 0; s < STEPS; s += 2) {
-        this.pattern[hhIdx][s] = s % 4 === 0 ? 2 : 1;
+        this.pattern[hhIdx][s] = s % 4 === 0 ? 95 : 65;
       }
     }
 
-    // Open Hat on offbeats
+    // Open Hat ellenütemekre
     if (ohIdx !== -1 && this.pattern[ohIdx]) {
-      this.pattern[ohIdx][2] = 2;
-      this.pattern[ohIdx][10] = 2;
+      this.pattern[ohIdx][2] = 90;
+      this.pattern[ohIdx][10] = 90;
     }
 
-    // Hand Clap on 2 and 4
+    // Hand Clap a pergővel
     if (cpIdx !== -1 && this.pattern[cpIdx] && cpIdx !== sdIdx) {
-      this.pattern[cpIdx][4] = 2;
-      this.pattern[cpIdx][12] = 2;
+      this.pattern[cpIdx][4] = 110;
+      this.pattern[cpIdx][12] = 110;
     }
   }
 

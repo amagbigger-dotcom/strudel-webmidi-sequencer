@@ -10,8 +10,8 @@
   <div class="app">
     <header>
       <div>
-        <h1>Strudel WebMIDI 8×16 Dobszekvenszer</h1>
-        <p class="subtitle">8 sáv · 16 lépés · Lépés-intenzitás (Velocity) · Internal / External MIDI Sync</p>
+        <h1>Strudel WebMIDI Dobszekvenszer & Stúdió Mixer</h1>
+        <p class="subtitle">Dinamikus sávok · 0–127 MIDI Velocity · Sávonkénti Mixer (Vol/Pan/Tune/Decay/M/S) · Master FX Rack (Dry/Wet)</p>
       </div>
       <div class="status" id="midiStatus">WebMIDI inicializálás...</div>
     </header>
@@ -21,7 +21,7 @@
       <button id="clearBtn">Törlés</button>
       <button id="presetBtn">Alap ritmus</button>
 
-      <div class="field" style="min-width: 145px;">
+      <div class="field" style="min-width: 140px;">
         <label for="syncModeSelect">Sync mód</label>
         <select id="syncModeSelect">
           <option value="internal" selected>Internal (Belső)</option>
@@ -29,7 +29,7 @@
         </select>
       </div>
 
-      <div class="field" id="tempoField" style="min-width: 195px;">
+      <div class="field" id="tempoField" style="min-width: 185px;">
         <label for="bpmInput">Tempó (BPM)</label>
         <div class="tempo-group">
           <input id="bpmInput" type="number" min="40" max="240" value="124" />
@@ -47,12 +47,12 @@
         <select id="midiOutSelect"></select>
       </div>
 
-      <div class="field" style="min-width: 260px;">
+      <div class="field" style="min-width: 250px;">
         <label for="drumMachineSelect">Strudel dobgép modell</label>
         <select id="drumMachineSelect"></select>
       </div>
 
-      <div class="field" style="min-width: 110px;">
+      <div class="field" style="min-width: 105px;">
         <label for="midiChannel">MIDI csatorna</label>
         <select id="midiChannel">
           <option value="9" selected>10 (Dob)</option>
@@ -74,31 +74,130 @@
         </select>
       </div>
 
-      <div class="field" style="min-width: 160px; justify-content: flex-end;">
+      <div class="field" style="min-width: 155px; justify-content: flex-end;">
         <label style="display: flex; align-items: center; gap: 7px; cursor: pointer; user-select: none;">
           <input type="checkbox" id="synthToggle" checked style="cursor: pointer; width: 16px; height: 16px; accent-color: var(--active);" />
-          <span style="text-transform: none; font-size: 0.88rem; font-weight: 600; color: #86efac;">🔊 Beépített hang</span>
+          <span style="text-transform: none; font-size: 0.86rem; font-weight: 600; color: #86efac;">🔊 Beépített hang</span>
         </label>
       </div>
     </section>
 
-    <div class="legend">
-      <span><strong>Lépés intenzitás (bal klikk váltja, jobb klikk törli):</strong></span>
-      <span class="legend-item"><span class="swatch" style="background: var(--panel-2);"></span>0: Ki</span>
-      <span class="legend-item"><span class="swatch" style="background: var(--vel-soft);"></span>1: Soft (Vel 55)</span>
-      <span class="legend-item"><span class="swatch" style="background: var(--vel-med);"></span>2: Normal (Vel 95)</span>
-      <span class="legend-item"><span class="swatch" style="background: var(--vel-high);"></span>3: Accent (Vel 127)</span>
+    <!-- Studio Workspace Layout -->
+    <div class="studio-layout">
+      <!-- 1. Compact Step Sequencer Panel -->
+      <section class="panel-card">
+        <div class="panel-header">
+          <h3>🥁 16-Lépéses Szekvenszer Rács</h3>
+          <div class="legend-hint">
+            <strong>Bal klikk:</strong> Be / Ki · 
+            <strong>Függőleges húzás / Egérgörgő:</strong> Velocity (0–127) · 
+            <strong>Jobb klikk:</strong> Törlés
+          </div>
+        </div>
+
+        <div class="grid-wrapper">
+          <div id="sequencerGrid"></div>
+        </div>
+      </section>
+
+      <!-- 2. Master FX & Mixer Console Panel -->
+      <section class="panel-card">
+        <!-- Master FX Rack with Dry/Wet -->
+        <div class="panel-header">
+          <h3>🎛️ Master Effektek (Dry / Wet vezérléssel)</h3>
+        </div>
+
+        <div class="fx-grid">
+          <!-- FX 1: Saturation / Drive -->
+          <div class="fx-card">
+            <div class="fx-title">🔥 Saturation / Drive</div>
+            <div class="fx-controls">
+              <div class="fx-row">
+                <span>Torzítás (Amount):</span>
+                <span id="driveAmountVal">0%</span>
+              </div>
+              <input type="range" id="driveAmount" min="0" max="1" step="0.01" value="0" />
+
+              <div class="fx-row dry-wet-row">
+                <span>Dry / Wet:</span>
+                <span id="driveDryWetVal">0%</span>
+              </div>
+              <input type="range" id="driveDryWet" min="0" max="1" step="0.01" value="0" />
+            </div>
+          </div>
+
+          <!-- FX 2: Lowpass Filter -->
+          <div class="fx-card">
+            <div class="fx-title">🌊 Lowpass Filter</div>
+            <div class="fx-controls">
+              <div class="fx-row">
+                <span>Vágási frekvencia:</span>
+                <span id="filterCutoffVal">18 kHz</span>
+              </div>
+              <input type="range" id="filterCutoff" min="400" max="18000" step="100" value="18000" />
+
+              <div class="fx-row dry-wet-row">
+                <span>Dry / Wet:</span>
+                <span id="filterDryWetVal">0%</span>
+              </div>
+              <input type="range" id="filterDryWet" min="0" max="1" step="0.01" value="0" />
+            </div>
+          </div>
+
+          <!-- FX 3: Stereo Delay -->
+          <div class="fx-card">
+            <div class="fx-title">⏱️ Stereo Delay</div>
+            <div class="fx-controls">
+              <div class="fx-row">
+                <span>Késleltetés ideje:</span>
+                <span id="delayTimeVal">250 ms</span>
+              </div>
+              <input type="range" id="delayTime" min="0.05" max="0.8" step="0.01" value="0.25" />
+
+              <div class="fx-row dry-wet-row">
+                <span>Dry / Wet:</span>
+                <span id="delayDryWetVal">0%</span>
+              </div>
+              <input type="range" id="delayDryWet" min="0" max="1" step="0.01" value="0" />
+            </div>
+          </div>
+
+          <!-- FX 4: Studio Reverb -->
+          <div class="fx-card">
+            <div class="fx-title">🌌 Studio Reverb</div>
+            <div class="fx-controls">
+              <div class="fx-row">
+                <span>Tér / Lecsengés:</span>
+                <span id="reverbDecayVal">2.5s</span>
+              </div>
+              <input type="range" id="reverbDecay" min="0.5" max="5.0" step="0.1" value="2.5" />
+
+              <div class="fx-row dry-wet-row">
+                <span>Dry / Wet:</span>
+                <span id="reverbDryWetVal">0%</span>
+              </div>
+              <input type="range" id="reverbDryWet" min="0" max="1" step="0.01" value="0" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Mixer Console -->
+        <div class="panel-header" style="margin-top: 14px;">
+          <h3>🎚️ Dobgép Mixer (Sávonkénti Volume, Pan, Hangolás, Decay, Mute/Solo)</h3>
+        </div>
+
+        <div class="mixer-channels-container" id="mixerChannels">
+          <!-- Dynamically populated per drum machine tracks -->
+        </div>
+      </section>
     </div>
 
-    <section class="grid-wrapper">
-      <div id="sequencerGrid"></div>
-    </section>
-
+    <!-- 3. Strudel Connection Box -->
     <div class="strudel-box">
       <div class="strudel-header">
         <div>
           <span style="font-weight: 700; color: #38bdf8; font-size: 0.95rem;">⚡ Strudel Élő Csatlakozás (https://strudel.cc)</span>
-          <div style="font-size: 0.8rem; color: var(--muted); margin-top: 2px;">Másold be a kódot a strudel.cc lapra, nyomj Ctrl+Enter-t, és a Strudel fog megszólalni!</div>
+          <div style="font-size: 0.8rem; color: var(--muted); margin-top: 2px;">Másold be a kódot a strudel.cc lapra, nyomj Ctrl+Enter-t, és a Strudel fog megszólalni a háttérben!</div>
         </div>
         <div style="display: flex; gap: 8px;">
           <button id="copyStrudelBtn" type="button" style="background: #0284c7; color: #fff; font-size: 0.82rem; padding: 6px 14px;">📋 Strudel kód másolása</button>
@@ -112,7 +211,7 @@ kb().bank('RolandTR808')</code></pre>
 
     <div class="help">
       <strong>Használat:</strong>
-      <strong>Internal</strong> módban a beállított BPM alapján fut a szekvenszer (és kifelé is küld MIDI Clock jelet a kiválasztott kimenetre).
+      <strong>Internal</strong> módban a beállított BPM alapján fut a szekvenszer (és kifelé is küld MIDI jelet a kiválasztott kimenetre).
       <strong>External</strong> módban a kiválasztott <code>MIDI Sync bemenet</code> portról érkező MIDI Clock (<code>0xF8</code>, 24 PPQN) és Start/Stop üzenetek vezérlik a léptetést.
     </div>
   </div>
