@@ -25,6 +25,18 @@ export const TEMPO_SYNC_DIVISIONS = [
 export const INTENSITY_VELOCITIES = [0, 55, 95, 127];
 export const INTENSITY_LABELS = ["", "55", "95", "127"];
 
+export const DEFAULT_MICROTIMING = 64; // Középérték, pontosan a griden (0 ms eltolás)
+
+// Lépés Microtiming / Nudge eltolásának kiszámítása (0-127 skála)
+// 64 = Griden (0 ms)
+// 0 = Korábban (-64 sub-tick, -0.5 * stepDuration)
+// 127 = Később (+63 sub-tick, +63/128 * stepDuration)
+// Két lépés között (1. lépés 127-nél, 2. lépés 0-nál) pontosan 1 felosztási egység marad.
+export function getMicrotimingOffsetMs(microtiming127, stepDurationMs) {
+  const clamped = Math.max(0, Math.min(127, Number(microtiming127) ?? 64));
+  return ((clamped - 64) / 128) * stepDurationMs;
+}
+
 // Súlyozó / Macro Szorzó Matematika:
 // 0%: Teljes csillapítás 0-ra
 // 100%: Alapértelmezett (1.0x), pontosan a szekvenszeren beállított érték

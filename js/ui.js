@@ -7,6 +7,7 @@ export class SequencerUI {
     onStepVelocityChange,
     onStepProbabilityChange,
     onStepVoiceParamChange,
+    onStepMicrotimingChange,
     onTrackMacroChange,
     onTrackLoopRangeChange,
     onTrackDirectionChange,
@@ -14,6 +15,8 @@ export class SequencerUI {
     onPlayToggle,
     onClear,
     onPreset,
+    onSaveProject,
+    onLoadProject,
     onSyncChange,
     onBpmChange,
     onSwingChange,
@@ -30,6 +33,9 @@ export class SequencerUI {
     this.playBtnEl = document.getElementById("playBtn");
     this.clearBtnEl = document.getElementById("clearBtn");
     this.presetBtnEl = document.getElementById("presetBtn");
+    this.saveProjectBtnEl = document.getElementById("saveProjectBtn");
+    this.loadProjectBtnEl = document.getElementById("loadProjectBtn");
+    this.loadProjectFileInputEl = document.getElementById("loadProjectFileInput");
     this.syncModeSelectEl = document.getElementById("syncModeSelect");
     this.bpmInputEl = document.getElementById("bpmInput");
     this.bpmSliderEl = document.getElementById("bpmSlider");
@@ -61,6 +67,9 @@ export class SequencerUI {
     this.inspectorQuickTracksEl = document.getElementById("inspectorQuickTracks");
     this.tabBtns = document.querySelectorAll(".tab-btn");
     this.tabContents = document.querySelectorAll(".tab-content");
+    this.tabBtnVoiceEl = document.querySelector('.tab-btn[data-tab="voice"]');
+    this.masterVoiceNoticeEl = document.getElementById("masterVoiceNotice");
+    this.voiceParamsContainerEl = document.getElementById("voiceParamsContainer");
 
     // Tab 1: Makró Súlyozó elemek (0% .. 100% .. 200%)
     this.macroSliders = {
@@ -137,17 +146,22 @@ export class SequencerUI {
     this.onStepVelocityChange = onStepVelocityChange;
     this.onStepProbabilityChange = onStepProbabilityChange;
     this.onStepVoiceParamChange = onStepVoiceParamChange;
+    this.onStepMicrotimingChange = onStepMicrotimingChange;
     this.onTrackMacroChange = onTrackMacroChange;
     this.onTrackLoopRangeChange = onTrackLoopRangeChange;
     this.onTrackDirectionChange = onTrackDirectionChange;
     this.onClearTrack = onClearTrack;
     this.onAuditionVoice = onAuditionVoice;
     this.onPageChange = onPageChange;
+    this.onSaveProject = onSaveProject;
+    this.onLoadProject = onLoadProject;
 
     this.bindEvents({
       onPlayToggle,
       onClear,
       onPreset,
+      onSaveProject,
+      onLoadProject,
       onSyncChange,
       onBpmChange,
       onSwingChange,
@@ -182,6 +196,25 @@ export class SequencerUI {
     this.playBtnEl.addEventListener("click", handlers.onPlayToggle);
     this.clearBtnEl.addEventListener("click", handlers.onClear);
     this.presetBtnEl.addEventListener("click", handlers.onPreset);
+
+    // Projekt Mentés & Betöltés gombok
+    if (this.saveProjectBtnEl && handlers.onSaveProject) {
+      this.saveProjectBtnEl.addEventListener("click", handlers.onSaveProject);
+    }
+    if (this.loadProjectBtnEl && this.loadProjectFileInputEl) {
+      this.loadProjectBtnEl.addEventListener("click", () => {
+        this.loadProjectFileInputEl.value = "";
+        this.loadProjectFileInputEl.click();
+      });
+    }
+    if (this.loadProjectFileInputEl && handlers.onLoadProject) {
+      this.loadProjectFileInputEl.addEventListener("change", (e) => {
+        if (e.target.files && e.target.files[0]) {
+          handlers.onLoadProject(e.target.files[0]);
+        }
+      });
+    }
+
     this.syncModeSelectEl.addEventListener("change", handlers.onSyncChange);
 
     this.bpmInputEl.addEventListener("input", (e) => handlers.onBpmChange(e.target.value));
@@ -692,7 +725,40 @@ export class SequencerUI {
       // 4. Betöltjük a Master EQ-t és Master EFX-et
       this.loadEqParamsToInspector("master");
       this.loadEfxParamsToInspector("master");
+
+      // 5. Master esetén elrejtjük a dobhang makró fület és értesítést jelenítünk meg
+      if (this.tabBtnVoiceEl) {
+        this.tabBtnVoiceEl.style.display = "none";
+      }
+      if (this.masterVoiceNoticeEl) {
+        this.masterVoiceNoticeEl.style.display = "block";
+      }
+      if (this.voiceParamsContainerEl) {
+        this.voiceParamsContainerEl.style.display = "none";
+      }
+
+      // Ha a makró fül volt nyitva, váltsunk át automatikusan az EQ fülre
+      const isVoiceActive = this.tabBtnVoiceEl && this.tabBtnVoiceEl.classList.contains("active");
+      if (isVoiceActive) {
+        this.tabBtns.forEach((b) => b.classList.remove("active"));
+        this.tabContents.forEach((c) => c.classList.remove("active"));
+        const eqBtn = document.querySelector('.tab-btn[data-tab="eq"]');
+        if (eqBtn) eqBtn.classList.add("active");
+        const eqContent = document.getElementById("tabContentEq");
+        if (eqContent) eqContent.classList.add("active");
+      }
       return;
+    }
+
+    // Dobhang sáv esetén visszahozzuk a dobhang makró fület
+    if (this.tabBtnVoiceEl) {
+      this.tabBtnVoiceEl.style.display = "";
+    }
+    if (this.masterVoiceNoticeEl) {
+      this.masterVoiceNoticeEl.style.display = "none";
+    }
+    if (this.voiceParamsContainerEl) {
+      this.voiceParamsContainerEl.style.display = "";
     }
 
     const trackObj = this.tracks.find((t) => t.id === trackId);
@@ -795,30 +861,148 @@ export class SequencerUI {
     const container = document.createElement("div");
     container.className = "focused-seq-container";
 
-    // FEJLÉC SOR: Lépésszámozás (1..16, 17..32 stb.)
+    // FEJLÉC & MICROTIMING SOR: 0–127 Vízszintes Potméter (64 = Griden)
     const headerRow = document.createElement("div");
     headerRow.className = "focused-seq-row focused-seq-header";
 
     const headerMeta = document.createElement("div");
     headerMeta.className = "seq-row-meta";
     headerMeta.innerHTML = `
-      <div class="seq-row-title">Lépések</div>
-      <div class="seq-row-desc">${stepOffset + 1}–${stepOffset + 16}. lépés</div>
+      <div class="seq-row-title">↔️ Lépések (Nudge)</div>
+      <div class="seq-row-desc">0–127 Nudge (64 = Grid)</div>
     `;
     headerRow.appendChild(headerMeta);
 
     for (let s = 0; s < PAGE_STEPS; s++) {
       const stepIdx = stepOffset + s;
-      const cell = document.createElement("div");
-      cell.className = "beat-cell";
-      cell.dataset.stepIndex = String(stepIdx);
-      cell.textContent = stepIdx + 1;
+      const nudgeVal = this.sequencer ? this.sequencer.getStepMicrotiming(trackIdx, stepIdx) : 64;
 
+      const cell = document.createElement("div");
+      cell.className = "beat-cell nudge-cell";
+      cell.dataset.stepIndex = String(stepIdx);
       if (stepIdx >= minLoopS && stepIdx <= maxLoopS) {
         cell.classList.add("in-loop");
       } else {
         cell.classList.add("out-of-loop");
       }
+
+      // 1. Lépésszám és eltolás felirat
+      const cellHeader = document.createElement("div");
+      cellHeader.className = "nudge-cell-header";
+
+      const stepNumSpan = document.createElement("span");
+      stepNumSpan.className = "nudge-step-num";
+      stepNumSpan.textContent = String(stepIdx + 1);
+
+      const offsetBadge = document.createElement("span");
+      offsetBadge.className = "nudge-val-badge";
+      const formatNudge = (n) => n === 64 ? "64" : (n > 64 ? `+${n - 64}` : `${n - 64}`);
+      offsetBadge.textContent = formatNudge(nudgeVal);
+      if (nudgeVal > 64) offsetBadge.classList.add("late");
+      if (nudgeVal < 64) offsetBadge.classList.add("early");
+
+      cellHeader.appendChild(stepNumSpan);
+      cellHeader.appendChild(offsetBadge);
+      cell.appendChild(cellHeader);
+
+      // 2. Vízszintes potméter sáv (Track + Bipolar Bar + Center Tick + Thumb)
+      const track = document.createElement("div");
+      track.className = "nudge-track";
+
+      const centerTick = document.createElement("div");
+      centerTick.className = "nudge-center-tick";
+      track.appendChild(centerTick);
+
+      const bar = document.createElement("div");
+      bar.className = "nudge-bar";
+      track.appendChild(bar);
+
+      const thumb = document.createElement("div");
+      thumb.className = "nudge-thumb";
+      track.appendChild(thumb);
+
+      const updateNudgeVisual = (val) => {
+        offsetBadge.textContent = formatNudge(val);
+        offsetBadge.classList.toggle("late", val > 64);
+        offsetBadge.classList.toggle("early", val < 64);
+
+        const pct = (val / 127) * 100;
+        thumb.style.left = `${pct}%`;
+
+        if (val === 64) {
+          bar.style.left = "50%";
+          bar.style.width = "0%";
+          bar.className = "nudge-bar center";
+        } else if (val > 64) {
+          const w = ((val - 64) / 127) * 100;
+          bar.style.left = "50%";
+          bar.style.width = `${w}%`;
+          bar.className = "nudge-bar late";
+        } else {
+          const leftPct = (val / 127) * 100;
+          const w = ((64 - val) / 127) * 100;
+          bar.style.left = `${leftPct}%`;
+          bar.style.width = `${w}%`;
+          bar.className = "nudge-bar early";
+        }
+        cell.title = `Lépés ${stepIdx + 1} Eltolás: ${val} (Grid: 64, Eltérés: ${val - 64})`;
+      };
+
+      updateNudgeVisual(nudgeVal);
+      cell.appendChild(track);
+
+      // Drag & Wheel események
+      let isDragging = false;
+      const handleNudgePointer = (clientX) => {
+        const rect = track.getBoundingClientRect();
+        const frac = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+        const newNudge = Math.round(frac * 127);
+        updateNudgeVisual(newNudge);
+        if (this.onStepMicrotimingChange) {
+          this.onStepMicrotimingChange(trackIdx, stepIdx, newNudge);
+        }
+      };
+
+      cell.addEventListener("pointerdown", (e) => {
+        if (e.button !== 0) return;
+        isDragging = true;
+        cell.setPointerCapture(e.pointerId);
+        handleNudgePointer(e.clientX);
+      });
+
+      cell.addEventListener("pointermove", (e) => {
+        if (!isDragging) return;
+        handleNudgePointer(e.clientX);
+      });
+
+      const onPointerEnd = (e) => {
+        if (!isDragging) return;
+        isDragging = false;
+        try { cell.releasePointerCapture(e.pointerId); } catch (_) {}
+      };
+      cell.addEventListener("pointerup", onPointerEnd);
+      cell.addEventListener("pointercancel", onPointerEnd);
+
+      // Dupla kattintás: Visszaállítás pontos gridre (64)
+      cell.addEventListener("dblclick", () => {
+        updateNudgeVisual(64);
+        if (this.onStepMicrotimingChange) {
+          this.onStepMicrotimingChange(trackIdx, stepIdx, 64);
+        }
+      });
+
+      // Egérgörgő: +/- 1 finomhangolás
+      cell.addEventListener("wheel", (e) => {
+        e.preventDefault();
+        const curNudge = this.sequencer ? this.sequencer.getStepMicrotiming(trackIdx, stepIdx) : 64;
+        const delta = e.deltaY < 0 ? 1 : -1;
+        const newNudge = Math.max(0, Math.min(127, curNudge + delta));
+        updateNudgeVisual(newNudge);
+        if (this.onStepMicrotimingChange) {
+          this.onStepMicrotimingChange(trackIdx, stepIdx, newNudge);
+        }
+      });
+
       headerRow.appendChild(cell);
     }
     container.appendChild(headerRow);

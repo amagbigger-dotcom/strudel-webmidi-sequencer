@@ -179,6 +179,27 @@ button.primary.playing {
   border-color: #f97316;
 }
 
+.btn-project {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 5px 9px;
+  border-radius: 6px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.btn-project:hover {
+  background: rgba(56, 189, 248, 0.15);
+  border-color: #38bdf8;
+  color: #38bdf8;
+}
+
 .tempo-inner {
   display: flex;
   align-items: center;
@@ -634,6 +655,117 @@ button.primary.playing {
   border-color: #4ade80;
   box-shadow: 0 0 10px rgba(34, 197, 94, 0.6);
   font-weight: 900;
+}
+
+/* Lépések Microtiming Nudge Potméter Cella (0–127) */
+.beat-cell.nudge-cell {
+  height: 48px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 4px 4px 4px;
+  cursor: ew-resize;
+  position: relative;
+  user-select: none;
+  touch-action: none;
+}
+
+.nudge-cell-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.68rem;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.nudge-step-num {
+  font-weight: 700;
+  color: var(--text);
+}
+
+.nudge-val-badge {
+  font-size: 0.62rem;
+  font-weight: 600;
+  color: var(--muted);
+  font-family: monospace;
+}
+
+.nudge-val-badge.late {
+  color: #38bdf8;
+}
+
+.nudge-val-badge.early {
+  color: #f59e0b;
+}
+
+.nudge-track {
+  position: relative;
+  width: 100%;
+  height: 15px;
+  background: #090c13;
+  border: 1px solid #232b3a;
+  border-radius: 3px;
+  overflow: hidden;
+  margin-top: 2px;
+}
+
+.nudge-center-tick {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: rgba(255, 255, 255, 0.45);
+  transform: translateX(-50%);
+  z-index: 1;
+  pointer-events: none;
+}
+
+.nudge-bar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  pointer-events: none;
+  transition: width 0.04s ease, left 0.04s ease;
+}
+
+.nudge-bar.late {
+  background: linear-gradient(90deg, rgba(56, 189, 248, 0.45), #38bdf8);
+}
+
+.nudge-bar.early {
+  background: linear-gradient(270deg, rgba(245, 158, 11, 0.45), #f59e0b);
+}
+
+.nudge-thumb {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background: #ffffff;
+  border-radius: 1px;
+  transform: translateX(-50%);
+  box-shadow: 0 0 4px rgba(255, 255, 255, 0.8);
+  pointer-events: none;
+  z-index: 2;
+  transition: left 0.04s ease;
+}
+
+.master-voice-notice {
+  font-size: 0.74rem;
+  color: var(--muted);
+  padding: 14px 12px;
+  background: rgba(56, 189, 248, 0.08);
+  border: 1px dashed rgba(56, 189, 248, 0.35);
+  border-radius: 6px;
+  line-height: 1.4;
+  margin-bottom: 12px;
+  text-align: center;
+}
+
+.master-voice-notice strong {
+  color: #38bdf8;
 }
 
 /* 1. Sor: Lépés Trigger / Gate gombok */

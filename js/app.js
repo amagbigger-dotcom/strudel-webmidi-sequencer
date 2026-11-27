@@ -34,17 +34,23 @@ function onStepTrigger(stepEvents, globalStep, stepDurationMs) {
   const channel = ui.getChannel();
   const synthEnabled = ui.isSynthEnabled();
   const profileKey = ui.getProfileKey();
+  const BASE_LOOKAHEAD_MS = 65;
 
-  // Minden sáv hangjának megszólaltatása a saját lejátszófeje és valószínűsége alapján
+  // Minden sáv hangjának megszólaltatása a saját lejátszófeje, valószínűsége és microtiming-ja alapján
   if (Array.isArray(stepEvents)) {
     stepEvents.forEach((ev) => {
       if (ev.willPlay && ev.velocity > 0) {
+        const offsetMs = ev.offsetMs || 0;
+        const triggerDelayMs = Math.max(0, BASE_LOOKAHEAD_MS + offsetMs);
+
         // 1. WebMIDI kimenet (0-127 MIDI Velocity küldése)
-        midi.sendNote(ev.track.note, ev.velocity, channel, Math.min(120, stepDurationMs * 0.7));
+        setTimeout(() => {
+          midi.sendNote(ev.track.note, ev.velocity, channel, Math.min(120, stepDurationMs * 0.7));
+        }, triggerDelayMs);
 
         // 2. Beépített szintetizátor hang (Mixer sávon és Master Buson át)
         if (synthEnabled && synth) {
-          synth.trigger(ev.track.id, ev.velocity, profileKey, ev.voiceParams);
+          synth.trigger(ev.track.id, ev.velocity, profileKey, ev.voiceParams, triggerDelayMs / 1000);
         }
       }
     });
@@ -132,8 +138,58 @@ async function init() {
     onStepVoiceParamChange: (trackIdx, paramKey, stepIdx, val127) => {
       sequencer.setStepVoiceParam(trackIdx, paramKey, stepIdx, val127);
     },
+    onStepMicrotimingChange: (trackIdx, stepIdx, newNudge) => {
+      sequencer.setStepMicrotiming(trackIdx, stepIdx, newNudge);
+    },
     onTrackMacroChange: (trackIdx, paramKey, val) => {
       sequencer.setTrackMacro(trackIdx, paramKey, val);
+    },
+    onSaveProject: () => {
+      const projectData = {
+        version: "2.6",
+        timestamp: new Date().toISOString(),
+        profileKey: ui.getProfileKey(),
+        sequencer: sequencer.exportState(),
+        synth: synth ? synth.exportState() : null
+      };
+      const blob = new Blob([JSON.stringify(projectData, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `strudel-pattern-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    },
+    onLoadProject: (file) => {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        try {
+          const data = JSON.parse(event.target.result);
+          if (data.profileKey && DRUM_PROFILES[data.profileKey]) {
+            ui.drumMachineSelectEl.value = data.profileKey;
+            sequencer.setTracks(DRUM_PROFILES[data.profileKey].tracks || []);
+          }
+          if (data.sequencer) sequencer.importState(data.sequencer);
+          if (data.synth && synth) synth.importState(data.synth);
+
+          // Frissítjük a UI-t
+          ui.bpmInputEl.value = sequencer.bpm;
+          ui.bpmSliderEl.value = sequencer.bpm;
+          ui.syncSwingControls(sequencer.swing);
+          ui.syncModeSelectEl.value = sequencer.syncMode;
+          ui.renderGrid(sequencer.pattern, sequencer.tracks, sequencer.currentPage, ui.selectedTrackId, sequencer.probabilities, sequencer);
+          ui.renderMixer(sequencer.tracks, synth);
+          ui.selectTrack(ui.selectedTrackId || sequencer.tracks[0]?.id);
+          updateStatusDisplay();
+          alert("Projekt sikeresen betöltve!");
+        } catch (err) {
+          alert("Hiba a projekt fájl betöltésekor: " + err.message);
+        }
+      };
+      reader.readAsText(file);
     },
     onTrackLoopRangeChange: (startStep, endStep) => {
       const trackIdx = sequencer.tracks.findIndex((t) => t.id === ui.selectedTrackId);

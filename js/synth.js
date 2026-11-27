@@ -645,14 +645,21 @@ export class DrumSynth {
       const targetGain = active ? ch.volume : 0;
       ch.fader.gain.setValueAtTime(targetGain, this.ctx.currentTime);
     }
+
+    // Master bus kimeneti fader és némítás érvényesítése
+    if (this.masterChannel && this.masterChannel.fader) {
+      const mActive = !this.masterChannel.muted;
+      const mTarget = mActive ? this.masterChannel.volume : 0;
+      this.masterChannel.fader.gain.setValueAtTime(mTarget, this.ctx.currentTime);
+    }
   }
 
-  // --- Drum Voice Triggering with Sound-Shaping Parameters ---
-  trigger(trackId, velocity = 95, profileKey = "tr808", stepVoiceParams = null) {
+  // --- Drum Voice Triggering with Sound-Shaping Parameters & Microtiming ---
+  trigger(trackId, velocity = 95, profileKey = "tr808", stepVoiceParams = null, delaySec = 0) {
     this.ensureContext();
     if (!this.ctx) return;
     const gainFactor = Math.max(0.01, Math.min(1.0, velocity / 127));
-    const now = this.ctx.currentTime;
+    const now = this.ctx.currentTime + Math.max(0, delaySec || 0);
     const ch = this.getOrCreateChannel(trackId);
 
     const vp = stepVoiceParams ? { ...ch.voiceParams, ...stepVoiceParams } : ch.voiceParams;
@@ -999,5 +1006,105 @@ export class DrumSynth {
     gain.connect(dest);
     osc.start(time);
     osc.stop(time + dur + 0.01);
+  }
+
+  // --- Mixer Állapot Exportálása & Importálása ---
+  exportState() {
+    const channelsState = {};
+    for (const [id, ch] of this.channels.entries()) {
+      channelsState[id] = {
+        volume: ch.volume,
+        pan: ch.pan,
+        muted: ch.muted,
+        soloed: ch.soloed,
+        voiceParams: { ...ch.voiceParams },
+        eq: {
+          lowGain: ch.eq.low.gain.value,
+          lowFreq: ch.eq.low.frequency.value,
+          midGain: ch.eq.mid.gain.value,
+          midFreq: ch.eq.mid.frequency.value,
+          highGain: ch.eq.high.gain.value,
+          highFreq: ch.eq.high.frequency.value
+        },
+        efx: {
+          type: ch.efx.type,
+          dryWet: ch.efx.dryWet,
+          param1: ch.efx.param1,
+          param2: ch.efx.param2,
+          tempoSync: ch.efx.tempoSync,
+          syncDivision: ch.efx.syncDivision
+        }
+      };
+    }
+
+    const masterState = this.masterChannel ? {
+      volume: this.masterChannel.volume,
+      pan: this.masterChannel.pan,
+      muted: this.masterChannel.muted,
+      eq: {
+        lowGain: this.masterChannel.eq.low.gain.value,
+        lowFreq: this.masterChannel.eq.low.frequency.value,
+        midGain: this.masterChannel.eq.mid.gain.value,
+        midFreq: this.masterChannel.eq.mid.frequency.value,
+        highGain: this.masterChannel.eq.high.gain.value,
+        highFreq: this.masterChannel.eq.high.frequency.value
+      },
+      efx: {
+        type: this.masterChannel.efx.type,
+        dryWet: this.masterChannel.efx.dryWet,
+        param1: this.masterChannel.efx.param1,
+        param2: this.masterChannel.efx.param2,
+        tempoSync: this.masterChannel.efx.tempoSync,
+        syncDivision: this.masterChannel.efx.syncDivision
+      }
+    } : null;
+
+    return { channels: channelsState, master: masterState };
+  }
+
+  importState(state) {
+    if (!state) return;
+    this.ensureContext();
+    if (state.channels) {
+      Object.entries(state.channels).forEach(([id, chState]) => {
+        const ch = this.getOrCreateChannel(id);
+        if (chState.volume !== undefined) ch.volume = chState.volume;
+        if (chState.pan !== undefined) this.setTrackPan(id, chState.pan);
+        if (chState.muted !== undefined) ch.muted = chState.muted;
+        if (chState.soloed !== undefined) ch.soloed = chState.soloed;
+        if (chState.voiceParams) Object.assign(ch.voiceParams, chState.voiceParams);
+        if (chState.eq) {
+          if (chState.eq.lowGain !== undefined) ch.eq.low.gain.value = chState.eq.lowGain;
+          if (chState.eq.lowFreq !== undefined) ch.eq.low.frequency.value = chState.eq.lowFreq;
+          if (chState.eq.midGain !== undefined) ch.eq.mid.gain.value = chState.eq.midGain;
+          if (chState.eq.midFreq !== undefined) ch.eq.mid.frequency.value = chState.eq.midFreq;
+          if (chState.eq.highGain !== undefined) ch.eq.high.gain.value = chState.eq.highGain;
+          if (chState.eq.highFreq !== undefined) ch.eq.high.frequency.value = chState.eq.highFreq;
+        }
+        if (chState.efx) {
+          this.setChannelEfxType(id, chState.efx.type);
+          this.setChannelEfxParams(id, chState.efx);
+        }
+      });
+    }
+
+    if (state.master && this.masterChannel) {
+      if (state.master.volume !== undefined) this.masterChannel.volume = state.master.volume;
+      if (state.master.pan !== undefined) this.setTrackPan("master", state.master.pan);
+      if (state.master.muted !== undefined) this.masterChannel.muted = state.master.muted;
+      if (state.master.eq) {
+        if (state.master.eq.lowGain !== undefined) this.masterChannel.eq.low.gain.value = state.master.eq.lowGain;
+        if (state.master.eq.lowFreq !== undefined) this.masterChannel.eq.low.frequency.value = state.master.eq.lowFreq;
+        if (state.master.eq.midGain !== undefined) this.masterChannel.eq.mid.gain.value = state.master.eq.midGain;
+        if (state.master.eq.midFreq !== undefined) this.masterChannel.eq.mid.frequency.value = state.master.eq.midFreq;
+        if (state.master.eq.highGain !== undefined) this.masterChannel.eq.high.gain.value = state.master.eq.highGain;
+        if (state.master.eq.highFreq !== undefined) this.masterChannel.eq.high.frequency.value = state.master.eq.highFreq;
+      }
+      if (state.master.efx) {
+        this.setChannelEfxType("master", state.master.efx.type);
+        this.setChannelEfxParams("master", state.master.efx);
+      }
+    }
+    this.updateChannelGains();
   }
 }

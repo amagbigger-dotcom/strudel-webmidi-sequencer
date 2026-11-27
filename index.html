@@ -35,6 +35,9 @@
         <button id="playBtn" class="primary">▶ Lejátszás</button>
         <button id="clearBtn">Törlés</button>
         <button id="presetBtn">Alap ritmus</button>
+        <button id="saveProjectBtn" class="btn-project" title="Teljes ritmus és projekt mentése JSON fájlba">💾 Mentés</button>
+        <button id="loadProjectBtn" class="btn-project" title="Projekt betöltése JSON fájlból">📂 Betöltés</button>
+        <input type="file" id="loadProjectFileInput" accept=".json" style="display: none;" />
 
         <div class="field-compact">
           <label for="syncModeSelect">Sync</label>
@@ -190,11 +193,15 @@
 
         <!-- Fül 1: Makró Súlyozók (0% .. 100% .. 200%) -->
         <div class="tab-content active" id="tabContentVoice">
-          <div class="macro-hint">
-            <span>Középen: <strong>100% (Alapérték)</strong> | Balra: <strong>0% (Csillapítás)</strong> | Jobbra: <strong>200% (Maximum)</strong></span>
+          <div id="masterVoiceNotice" class="master-voice-notice" style="display: none;">
+            <span>ℹ️ A Master Bus kimeneten nincsenek dobhang makrók. A hangzás alakításához használd a fenti <strong>🎚️ 3-Sávos EQ</strong> vagy <strong>✨ Strudel EFX</strong> fület!</span>
           </div>
-          <div class="param-grid">
-            <!-- 0. Velocity Macro -->
+          <div id="voiceParamsContainer">
+            <div class="macro-hint">
+              <span>Középen: <strong>100% (Alapérték)</strong> | Balra: <strong>0% (Csillapítás)</strong> | Jobbra: <strong>200% (Maximum)</strong></span>
+            </div>
+            <div class="param-grid">
+              <!-- 0. Velocity Macro -->
             <div class="param-item macro-item">
               <div class="param-header">
                 <label for="macroVel">⚡ Velocity Súlyozás</label>
@@ -277,11 +284,12 @@
                 <div class="slider-center-tick" title="100% Alapérték"></div>
               </div>
             </div>
-          </div>
+            </div>
 
-          <div class="inspector-footer-row">
-            <button type="button" id="testVoiceBtn" class="audition-btn">🔊 Hang tesztelése (Audition)</button>
-            <button type="button" id="resetVoiceBtn" class="reset-btn">⟲ Alapértékek (100% Súlyok)</button>
+            <div class="inspector-footer-row">
+              <button type="button" id="testVoiceBtn" class="audition-btn">🔊 Hang tesztelése (Audition)</button>
+              <button type="button" id="resetVoiceBtn" class="reset-btn">⟲ Alapértékek (100% Súlyok)</button>
+            </div>
           </div>
         </div>
 

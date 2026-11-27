@@ -1,4 +1,4 @@
-import { TOTAL_STEPS, PAGE_STEPS, NUM_PAGES, STEP_VOICE_PARAMS, applyMacroWeight } from './constants.js';
+import { TOTAL_STEPS, PAGE_STEPS, NUM_PAGES, STEP_VOICE_PARAMS, applyMacroWeight, DEFAULT_MICROTIMING, getMicrotimingOffsetMs } from './constants.js';
 
 export const DEFAULT_VELOCITY = 100;
 export const DEFAULT_PROBABILITY = 100;
@@ -8,6 +8,7 @@ export class Sequencer {
     this.tracks = [];
     this.pattern = [];          // Velocity rács: [trackIdx][stepIdx] (0..127)
     this.probabilities = [];    // Valószínűség rács: [trackIdx][stepIdx] (0..100%)
+    this.microtimings = [];     // Microtiming / Nudge rács: [trackIdx][stepIdx] (0..127, alap: 64)
     this.stepVoiceParams = {};  // 6 Hangszín paraméter rács: [paramKey][trackIdx][stepIdx] (0..127, alap: 64)
     this.macroWeights = [];     // Sávonkénti macro súlyozók: [trackIdx] -> { velocity: 100, tune: 100, ... } (0..200%)
     this.trackSettings = [];    // Sáv körhatár & irány: [trackIdx] -> { startStep, endStep, direction, currentStep, pingPongDir }
@@ -29,12 +30,14 @@ export class Sequencer {
     const oldTracks = this.tracks || [];
     const oldPattern = this.pattern || [];
     const oldProbabilities = this.probabilities || [];
+    const oldMicrotimings = this.microtimings || [];
     const oldSettings = this.trackSettings || [];
     const oldMacros = this.macroWeights || [];
     const oldStepVoice = this.stepVoiceParams || {};
 
     const savedPatterns = {};
     const savedProbs = {};
+    const savedMicrotimings = {};
     const savedSettings = {};
     const savedMacros = {};
     const savedStepVoice = {};
@@ -42,6 +45,7 @@ export class Sequencer {
     oldTracks.forEach((t, idx) => {
       if (oldPattern[idx]) savedPatterns[t.id] = oldPattern[idx];
       if (oldProbabilities[idx]) savedProbs[t.id] = oldProbabilities[idx];
+      if (oldMicrotimings[idx]) savedMicrotimings[t.id] = oldMicrotimings[idx];
       if (oldSettings[idx]) savedSettings[t.id] = oldSettings[idx];
       if (oldMacros[idx]) savedMacros[t.id] = oldMacros[idx];
 
@@ -73,6 +77,16 @@ export class Sequencer {
         return arr;
       }
       return Array(TOTAL_STEPS).fill(DEFAULT_PROBABILITY);
+    });
+
+    // Microtiming / Nudge rács (0..127, alap: 64)
+    this.microtimings = newTracks.map((t) => {
+      if (savedMicrotimings[t.id]) {
+        const arr = [...savedMicrotimings[t.id]];
+        while (arr.length < TOTAL_STEPS) arr.push(DEFAULT_MICROTIMING);
+        return arr;
+      }
+      return Array(TOTAL_STEPS).fill(DEFAULT_MICROTIMING);
     });
 
     // 6 Hangszín paraméter rács
@@ -217,6 +231,19 @@ export class Sequencer {
     return this.stepVoiceParams[paramKey][trackIdx][stepIdx] ?? 64;
   }
 
+  // --- Microtiming / Nudge beállítása lépésenként (0..127, 64 = Grid) ---
+  setStepMicrotiming(trackIdx, stepIdx, val127) {
+    if (!this.microtimings[trackIdx]) return DEFAULT_MICROTIMING;
+    const clamped = Math.max(0, Math.min(127, Math.round(Number(val127))));
+    this.microtimings[trackIdx][stepIdx] = clamped;
+    return clamped;
+  }
+
+  getStepMicrotiming(trackIdx, stepIdx) {
+    if (!this.microtimings[trackIdx]) return DEFAULT_MICROTIMING;
+    return this.microtimings[trackIdx][stepIdx] ?? DEFAULT_MICROTIMING;
+  }
+
   // --- Súlyozó / Macro Szorzó Kezelése (0% .. 100% .. 200%) ---
   setTrackMacro(trackIdx, paramKey, weightPercent) {
     if (!this.macroWeights[trackIdx]) {
@@ -255,6 +282,7 @@ export class Sequencer {
   clear() {
     this.pattern = this.tracks.map(() => Array(TOTAL_STEPS).fill(0));
     this.probabilities = this.tracks.map(() => Array(TOTAL_STEPS).fill(DEFAULT_PROBABILITY));
+    this.microtimings = this.tracks.map(() => Array(TOTAL_STEPS).fill(DEFAULT_MICROTIMING));
     STEP_VOICE_PARAMS.forEach((p) => {
       this.stepVoiceParams[p.key] = this.tracks.map(() => Array(TOTAL_STEPS).fill(p.default127));
     });
@@ -267,6 +295,7 @@ export class Sequencer {
       if (this.pattern[tIdx]) {
         for (let s = start; s < end; s++) {
           this.pattern[tIdx][s] = 0;
+          if (this.microtimings[tIdx]) this.microtimings[tIdx][s] = DEFAULT_MICROTIMING;
         }
       }
     });
@@ -275,6 +304,9 @@ export class Sequencer {
   clearTrack(trackIdx) {
     if (this.pattern[trackIdx]) {
       this.pattern[trackIdx].fill(0);
+    }
+    if (this.microtimings[trackIdx]) {
+      this.microtimings[trackIdx].fill(DEFAULT_MICROTIMING);
     }
   }
 
@@ -420,6 +452,8 @@ export class Sequencer {
         step: curS,
         velocity: effectiveVel,
         probability: prob,
+        microtiming: (this.microtimings[tIdx] ? this.microtimings[tIdx][curS] : DEFAULT_MICROTIMING),
+        offsetMs: getMicrotimingOffsetMs(this.microtimings[tIdx] ? this.microtimings[tIdx][curS] : DEFAULT_MICROTIMING, stepDurationMs),
         voiceParams: stepVoiceValues,
         willPlay
       });
@@ -482,5 +516,53 @@ export class Sequencer {
 
     this.triggerCurrentStep(baseStepMs);
     this.timerId = setTimeout(() => this.tickInternal(), nextDelayMs);
+  }
+
+  // --- Projekt Állapot Exportálása & Importálása ---
+  exportState() {
+    return {
+      bpm: this.bpm,
+      swing: this.swing,
+      syncMode: this.syncMode,
+      pattern: this.pattern.map((row) => [...row]),
+      probabilities: this.probabilities.map((row) => [...row]),
+      microtimings: this.microtimings.map((row) => [...row]),
+      stepVoiceParams: Object.fromEntries(
+        Object.entries(this.stepVoiceParams).map(([k, matrix]) => [k, matrix.map((row) => [...row])])
+      ),
+      trackSettings: this.trackSettings.map((ts) => ({ ...ts })),
+      macroWeights: this.macroWeights.map((mw) => ({ ...mw }))
+    };
+  }
+
+  importState(state) {
+    if (!state) return;
+    if (state.bpm) this.bpm = Number(state.bpm);
+    if (state.swing !== undefined) this.swing = Number(state.swing);
+    if (state.syncMode) this.syncMode = state.syncMode;
+    if (Array.isArray(state.pattern)) this.pattern = state.pattern.map((row) => [...row]);
+    if (Array.isArray(state.probabilities)) this.probabilities = state.probabilities.map((row) => [...row]);
+    if (Array.isArray(state.microtimings)) this.microtimings = state.microtimings.map((row) => [...row]);
+    if (state.stepVoiceParams) {
+      Object.entries(state.stepVoiceParams).forEach(([k, matrix]) => {
+        if (Array.isArray(matrix)) {
+          this.stepVoiceParams[k] = matrix.map((row) => [...row]);
+        }
+      });
+    }
+    if (Array.isArray(state.trackSettings)) {
+      state.trackSettings.forEach((ts, idx) => {
+        if (this.trackSettings[idx]) {
+          Object.assign(this.trackSettings[idx], ts);
+        }
+      });
+    }
+    if (Array.isArray(state.macroWeights)) {
+      state.macroWeights.forEach((mw, idx) => {
+        if (this.macroWeights[idx]) {
+          Object.assign(this.macroWeights[idx], mw);
+        }
+      });
+    }
   }
 }
