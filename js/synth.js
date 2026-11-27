@@ -496,7 +496,6 @@ export class DrumSynth {
     const ch = this.getOrCreateChannel(trackId);
     return ch.soloed;
   }
-  }
 
   // --- Mixer Fader, Pan & Mute/Solo Controls ---
   setTrackVolume(trackId, vol) {

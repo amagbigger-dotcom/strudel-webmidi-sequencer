@@ -108,6 +108,11 @@ html, body {
   letter-spacing: 0.03em;
 }
 
+#drumMachineSelect { min-width: 180px; }
+#midiOutSelect { min-width: 135px; }
+#midiInSelect { min-width: 135px; }
+#syncModeSelect { min-width: 120px; }
+
 select,
 input[type="number"],
 button {

@@ -201,4 +201,8 @@ async function init() {
   }
 }
 
-window.addEventListener("DOMContentLoaded", init);
+if (document.readyState === "loading") {
+  window.addEventListener("DOMContentLoaded", () => init().catch(console.error));
+} else {
+  init().catch(console.error);
+}

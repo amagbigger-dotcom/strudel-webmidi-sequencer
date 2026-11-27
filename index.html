@@ -5,6 +5,22 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Strudel WebMIDI Dobszekvenszer & Stúdió Mixer</title>
   <link rel="stylesheet" href="css/style.css" />
+  <script>
+    window.onerror = function(msg, url, line, col, err) {
+      console.error('GLOBAL ERROR:', msg, url, line, col, err);
+      const box = document.getElementById('midiStatus');
+      if (box) {
+        box.innerHTML = '<span style="color:#ef4444;font-weight:bold;">HIBA: ' + msg + ' (' + (url ? url.split("/").pop() : "") + ':' + line + ')</span>';
+      }
+    };
+    window.onunhandledrejection = function(e) {
+      console.error('UNHANDLED REJECTION:', e.reason);
+      const box = document.getElementById('midiStatus');
+      if (box) {
+        box.innerHTML = '<span style="color:#ef4444;font-weight:bold;">PROMISE HIBA: ' + (e.reason ? (e.reason.message || e.reason) : 'ismeretlen') + '</span>';
+      }
+    };
+  </script>
 </head>
 <body>
   <div class="app">
