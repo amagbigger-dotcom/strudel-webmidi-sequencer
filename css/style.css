@@ -108,6 +108,28 @@ html, body {
   letter-spacing: 0.03em;
 }
 
+.swing-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.swing-field .tempo-inner {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.swing-field input[type="number"] {
+  width: 48px;
+  text-align: center;
+  font-weight: 700;
+}
+
+.swing-field input[type="range"] {
+  width: 55px;
+}
+
 #drumMachineSelect { min-width: 180px; }
 #midiOutSelect { min-width: 135px; }
 #midiInSelect { min-width: 135px; }
@@ -259,6 +281,121 @@ button.primary.playing {
 
 .active-track-badge strong {
   color: var(--accent);
+}
+
+/* 64-lépéses Oldalváltó sáv (Pages 1-4) */
+.page-switcher-group {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  background: rgba(0, 0, 0, 0.25);
+  padding: 2px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+}
+
+.switcher-label {
+  font-size: 0.68rem;
+  color: var(--muted);
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.page-btn-bar {
+  display: flex;
+  gap: 3px;
+}
+
+.page-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  border-radius: 4px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  cursor: pointer;
+  transition: all 0.12s ease;
+  user-select: none;
+}
+
+.page-btn:hover {
+  background: #242d3e;
+  border-color: var(--border-light);
+}
+
+.page-btn.active {
+  background: #0284c7;
+  color: #fff;
+  border-color: #38bdf8;
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.35);
+}
+
+.page-btn.dimmed {
+  opacity: 0.35;
+}
+
+.page-led {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #374151;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.6);
+  transition: all 0.08s ease;
+}
+
+.page-led.current {
+  background: #22c55e;
+  box-shadow: 0 0 8px #22c55e, 0 0 14px rgba(34, 197, 94, 0.6);
+}
+
+/* Körhossz választó */
+.loop-length-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.72rem;
+}
+
+.loop-length-group label {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.loop-select {
+  padding: 2px 6px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  border-radius: 4px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  color: #38bdf8;
+}
+
+.page-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.btn-subtle {
+  padding: 2px 6px;
+  font-size: 0.68rem;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--muted);
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+
+.btn-subtle:hover {
+  background: rgba(239, 68, 68, 0.15);
+  color: #f87171;
+  border-color: rgba(239, 68, 68, 0.4);
 }
 
 .legend-hint {
@@ -602,6 +739,66 @@ input[type="range"] {
   border-color: var(--accent);
 }
 
+/* Tempo Sync vezérlő box */
+.efx-sync-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: rgba(56, 189, 248, 0.07);
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  border-radius: 6px;
+  padding: 5px 8px;
+}
+
+.sync-toggle-btn {
+  padding: 3px 8px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  border-radius: 4px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  cursor: pointer;
+  transition: all 0.12s ease;
+  white-space: nowrap;
+}
+
+.sync-toggle-btn:hover {
+  background: #242e40;
+}
+
+.sync-toggle-btn.active {
+  background: #0284c7;
+  color: #fff;
+  border-color: #38bdf8;
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.4);
+}
+
+.sync-div-group {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.7rem;
+}
+
+.sync-div-group label {
+  color: var(--muted);
+  font-size: 0.66rem;
+  white-space: nowrap;
+}
+
+.sync-div-select {
+  padding: 2px 5px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  border-radius: 4px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  color: #a5f3fc;
+  max-width: 140px;
+}
+
 .efx-dry-wet-item {
   border-left: 3px solid #38bdf8;
 }
@@ -634,7 +831,8 @@ input[type="range"] {
    3. MIXER KONZOL (ALSÓ RÉSZ)
    ========================================================================== */
 .mixer-panel {
-  height: 185px;
+  height: 255px;
+  min-height: 250px;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
@@ -657,19 +855,22 @@ input[type="range"] {
 }
 
 .channel-strip {
-  min-width: 76px;
-  max-width: 82px;
+  min-width: 86px;
+  max-width: 90px;
+  height: 100%;
+  box-sizing: border-box;
   flex: 0 0 auto;
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 6px;
-  padding: 6px 4px;
+  padding: 5px 4px 6px;
   display: flex;
   flex-direction: column;
   gap: 4px;
   align-items: center;
   transition: all 0.12s ease;
   cursor: pointer;
+  user-select: none;
 }
 
 .channel-strip:hover {
@@ -735,35 +936,139 @@ input[type="range"] {
   accent-color: #38bdf8;
 }
 
-/* Hangerő Fader: LE-FEL FÜGGŐLEGES CSÚSZKA */
-.fader-vertical-group {
+/* --- DAW FÜGGŐLEGES HANGERŐ FADER --- */
+.fader-vertical-container {
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  flex: 1;
+  gap: 4px;
   width: 100%;
+  height: 114px;
+  margin: 1px 0;
   position: relative;
-  gap: 2px;
 }
 
-.vol-fader {
-  -webkit-appearance: slider-vertical;
-  appearance: slider-vertical;
-  writing-mode: vertical-lr;
-  direction: rtl;
-  width: 20px;
-  height: 64px;
-  padding: 0 2px;
-  accent-color: #22c55e;
-  cursor: pointer;
-}
-
-.vol-val {
-  font-size: 0.62rem;
+/* Decibel osztások a fader bal oldalán */
+.fader-scale {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 108px;
+  font-size: 0.55rem;
   font-family: monospace;
-  color: var(--muted);
+  color: #64748b;
+  text-align: right;
+  line-height: 1;
+  padding-right: 1px;
+}
+
+.fader-scale span {
+  display: block;
+}
+
+.fader-scale .plus {
+  color: #f59e0b;
+}
+
+.fader-scale .zero {
+  color: #38bdf8;
+  font-weight: 700;
+}
+
+/* Fader csúszka ágy / sín */
+.fader-slot {
+  position: relative;
+  width: 34px;
+  height: 108px;
+  background: #090c13;
+  border: 1px solid #232b3a;
+  border-radius: 4px;
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.8), 0 1px 0 rgba(255, 255, 255, 0.05);
+  cursor: ns-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+.fader-slot:focus {
+  outline: 1px solid var(--accent);
+}
+
+/* Fader középvonal horony */
+.fader-groove {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  top: 6px;
+  bottom: 6px;
+  width: 4px;
+  background: #040609;
+  border-radius: 2px;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.9);
+}
+
+/* Színes LED kivezérlés jelző szint csík */
+.fader-fill {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 6px;
+  width: 4px;
+  border-radius: 2px;
+  background: linear-gradient(to top, #22c55e 0%, #38bdf8 68%, #f59e0b 88%, #ef4444 100%);
+  pointer-events: none;
+  box-shadow: 0 0 6px rgba(56, 189, 248, 0.4);
+}
+
+/* DAW Fader sapka (cap/knob) */
+.fader-cap {
+  position: absolute;
+  left: 3px;
+  width: 26px;
+  height: 16px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #475569 0%, #1e293b 45%, #0f172a 100%);
+  border: 1px solid #64748b;
+  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.fader-cap-line {
+  width: 18px;
+  height: 2px;
+  background: #38bdf8;
+  border-radius: 1px;
+  box-shadow: 0 0 4px #38bdf8;
+}
+
+.fader-slot:hover .fader-cap {
+  border-color: #94a3b8;
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.85), 0 0 5px rgba(56, 189, 248, 0.5);
+}
+
+/* Decibel / Volume kijelző digitális címke */
+.fader-db-badge {
+  font-size: 0.65rem;
+  font-family: monospace;
+  font-weight: 700;
+  color: #a5f3fc;
+  background: #080c14;
+  border: 1px solid #1f2737;
+  padding: 1px 4px;
+  border-radius: 3px;
   text-align: center;
+  width: 58px;
+  cursor: pointer;
+  user-select: none;
+  transition: all 0.12s ease;
+}
+
+.fader-db-badge:hover {
+  border-color: #38bdf8;
+  color: #38bdf8;
+  background: #0d1522;
 }
 
 /* Mute / Solo Gombok SZIGORÚAN ALUL */

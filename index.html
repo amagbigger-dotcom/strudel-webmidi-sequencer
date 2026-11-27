@@ -52,6 +52,14 @@
           </div>
         </div>
 
+        <div class="field-compact swing-field">
+          <label for="swingInput">Swing</label>
+          <div class="tempo-inner">
+            <input id="swingInput" type="number" min="50" max="75" value="50" />
+            <input id="swingSlider" type="range" min="50" max="75" value="50" />
+          </div>
+        </div>
+
         <div class="field-compact">
           <label for="drumMachineSelect">Dobgép modell</label>
           <select id="drumMachineSelect"></select>
@@ -102,17 +110,43 @@
 
     <!-- Fő munkafelület: Balra Kompakt Szekvenszer | Jobbra Sáv Paraméter Inspector -->
     <div class="studio-workspace">
-      <!-- 1. Bal oszlop: Kompakt 16-lépéses szekvenszer rács -->
+      <!-- 1. Bal oszlop: Kompakt 16-lépéses szekvenszer rács 64-step bővítéssel -->
       <section class="panel-card sequencer-panel" id="sequencerPanel">
         <div class="panel-header">
           <div class="panel-title-group">
-            <h3>🥁 16-Lépéses Rács</h3>
+            <h3>🥁 Szekvenszer (64-Step)</h3>
             <span class="active-track-badge">Aktív sáv: <strong id="activeTrackTag">-</strong></span>
           </div>
-          <div class="legend-hint">
-            <strong>Klikk:</strong> Be/Ki · 
-            <strong>Húzás / Görgő:</strong> Velocity (0–127) · 
-            <strong>Jobb klikk:</strong> Törlés
+
+          <!-- 4 Váltható Oldal (Pages 1-4: 1-16, 17-32, 33-48, 49-64) -->
+          <div class="page-switcher-group">
+            <span class="switcher-label">Oldal:</span>
+            <div class="page-btn-bar" id="pageBtnBar">
+              <button type="button" class="page-btn active" data-page="0">1–16 <span class="page-led"></span></button>
+              <button type="button" class="page-btn" data-page="1">17–32 <span class="page-led"></span></button>
+              <button type="button" class="page-btn" data-page="2">33–48 <span class="page-led"></span></button>
+              <button type="button" class="page-btn" data-page="3">49–64 <span class="page-led"></span></button>
+            </div>
+          </div>
+
+          <!-- Körhossz választó (16, 32, 48, 64) -->
+          <div class="loop-length-group">
+            <label for="loopLengthSelect">Körhossz:</label>
+            <select id="loopLengthSelect" class="loop-select">
+              <option value="16" selected>16 lépés (1 oldal)</option>
+              <option value="32">32 lépés (2 oldal)</option>
+              <option value="48">48 lépés (3 oldal)</option>
+              <option value="64">64 lépés (4 oldal)</option>
+            </select>
+          </div>
+
+          <!-- Auto-követés & Oldal törlés -->
+          <div class="page-tools">
+            <label class="checkbox-label" title="Lejátszáskor automatikusan váltson az aktuális oldalra">
+              <input type="checkbox" id="autoFollowToggle" />
+              <span>Követés</span>
+            </label>
+            <button type="button" id="clearPageBtn" class="btn-subtle" title="Csak ennek a 16 lépéses oldalnak a törlése">Oldal törlése</button>
           </div>
         </div>
 
@@ -260,6 +294,15 @@
             <div class="field">
               <label for="channelEfxSelect">Választható Strudel Effekt erre a sávra</label>
               <select id="channelEfxSelect" class="efx-select"></select>
+            </div>
+
+            <!-- Tempo Sync vezérlő (Delay, Tremolo, Flanger, Phaser számára) -->
+            <div class="efx-sync-box" id="efxSyncBox" style="display: none;">
+              <button type="button" id="efxSyncToggleBtn" class="sync-toggle-btn">🎵 Tempo Sync: KI</button>
+              <div class="sync-div-group" id="efxSyncDivGroup" style="display: none;">
+                <label for="efxSyncDivSelect">Ritmusérték (Triolák is):</label>
+                <select id="efxSyncDivSelect" class="sync-div-select"></select>
+              </div>
             </div>
 
             <!-- Dry / Wet csúszka -->

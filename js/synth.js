@@ -1,8 +1,11 @@
+import { TEMPO_SYNC_DIVISIONS } from './constants.js';
+
 export class DrumSynth {
   constructor() {
     this.ctx = null;
     this.noiseBuffer = null;
     this.reverbBuffer = null;
+    this.bpm = 124;
 
     // Master Output
     this.masterBus = null;
@@ -10,6 +13,16 @@ export class DrumSynth {
 
     // Channels map: trackId -> Channel Object
     this.channels = new Map();
+  }
+
+  setBpm(bpm) {
+    this.bpm = Math.max(40, Math.min(240, Number(bpm) || 124));
+    if (!this.ctx) return;
+    for (const ch of this.channels.values()) {
+      if (ch.efx && ch.efx.tempoSync) {
+        this.updateChannelEfxNodeParams(ch);
+      }
+    }
   }
 
   ensureContext() {
@@ -149,6 +162,8 @@ export class DrumSynth {
         dryWet: 0,
         param1: 0.5,
         param2: 0.5,
+        tempoSync: false,
+        syncDivision: "1/8",
         input: efxInput,
         dryGain,
         wetGain,
@@ -235,11 +250,13 @@ export class DrumSynth {
     this.buildChannelEfxChain(ch);
   }
 
-  setChannelEfxParams(trackId, { dryWet, param1, param2 }) {
+  setChannelEfxParams(trackId, { dryWet, param1, param2, tempoSync, syncDivision }) {
     const ch = this.getOrCreateChannel(trackId);
     if (dryWet !== undefined) ch.efx.dryWet = Math.max(0, Math.min(1, Number(dryWet)));
     if (param1 !== undefined) ch.efx.param1 = Math.max(0, Math.min(1, Number(param1)));
     if (param2 !== undefined) ch.efx.param2 = Math.max(0, Math.min(1, Number(param2)));
+    if (tempoSync !== undefined) ch.efx.tempoSync = Boolean(tempoSync);
+    if (syncDivision !== undefined) ch.efx.syncDivision = String(syncDivision);
 
     // Update Dry/Wet crossfade
     const now = this.ctx.currentTime;
@@ -255,7 +272,9 @@ export class DrumSynth {
       type: ch.efx.type,
       dryWet: ch.efx.dryWet,
       param1: ch.efx.param1,
-      param2: ch.efx.param2
+      param2: ch.efx.param2,
+      tempoSync: ch.efx.tempoSync,
+      syncDivision: ch.efx.syncDivision
     };
   }
 
@@ -400,6 +419,14 @@ export class DrumSynth {
     const p1 = ch.efx.param1;
     const p2 = ch.efx.param2;
 
+    // Tempo Sync időzítés ritmusérték alapján
+    let syncTimeSec = 0.25;
+    if (ch.efx.tempoSync) {
+      const divItem = TEMPO_SYNC_DIVISIONS.find((d) => d.id === ch.efx.syncDivision) || TEMPO_SYNC_DIVISIONS[7]; // 1/8 default
+      const quarterSec = 60 / (this.bpm || 124);
+      syncTimeSec = quarterSec * divItem.factor;
+    }
+
     switch (ch.efx.type) {
       case "lpf":
         if (ch.efx.activeNodes[0]) {
@@ -432,7 +459,7 @@ export class DrumSynth {
         break;
       case "delay":
         if (ch.efx.activeNodes[0] && ch.efx.activeNodes[1]) {
-          const time = 0.03 + p1 * 0.77;
+          const time = ch.efx.tempoSync ? Math.min(1.45, syncTimeSec) : (0.03 + p1 * 0.77);
           const fb = p2 * 0.85;
           ch.efx.activeNodes[0].delayTime.setValueAtTime(time, now);
           ch.efx.activeNodes[1].gain.setValueAtTime(fb, now);
@@ -440,7 +467,7 @@ export class DrumSynth {
         break;
       case "tremolo":
         if (ch.efx.activeNodes[0] && ch.efx.activeNodes[1] && ch.efx.activeNodes[2]) {
-          const rate = 0.5 + p1 * 15.5;
+          const rate = ch.efx.tempoSync ? Math.min(25, Math.max(0.1, 1 / syncTimeSec)) : (0.5 + p1 * 15.5);
           const depth = p2 * 0.5;
           ch.efx.activeNodes[0].gain.setValueAtTime(1.0 - depth, now);
           ch.efx.activeNodes[1].frequency.setValueAtTime(rate, now);
@@ -460,7 +487,7 @@ export class DrumSynth {
         break;
       case "flanger":
         if (ch.efx.activeNodes[1] && ch.efx.activeNodes[3]) {
-          const rate = 0.1 + p1 * 7.9;
+          const rate = ch.efx.tempoSync ? Math.min(12, Math.max(0.05, 1 / (syncTimeSec * 2))) : (0.1 + p1 * 7.9);
           const fb = p2 * 0.88;
           ch.efx.activeNodes[1].frequency.setValueAtTime(rate, now);
           ch.efx.activeNodes[3].gain.setValueAtTime(fb, now);
@@ -468,7 +495,7 @@ export class DrumSynth {
         break;
       case "phaser":
         if (ch.efx.activeNodes[2] && ch.efx.activeNodes[3]) {
-          const rate = 0.1 + p1 * 5.9;
+          const rate = ch.efx.tempoSync ? Math.min(8, Math.max(0.05, 1 / (syncTimeSec * 2))) : (0.1 + p1 * 5.9);
           const depth = 200 + p2 * 1200;
           ch.efx.activeNodes[2].frequency.setValueAtTime(rate, now);
           ch.efx.activeNodes[3].gain.setValueAtTime(depth, now);

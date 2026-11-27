@@ -49,7 +49,7 @@ function onStepTrigger(stepIndex, stepDurationMs) {
     }
   });
 
-  ui.updatePlayhead(stepIndex, true);
+  ui.updatePlayhead(stepIndex, true, sequencer.currentPage, sequencer.autoPageFollow);
 }
 
 function onPlayStateChange(isPlaying) {
@@ -63,6 +63,10 @@ function onPlayStateChange(isPlaying) {
     }
   }
 
+  if (!isPlaying) {
+    ui.updatePlayhead(-1, false, sequencer.currentPage, sequencer.autoPageFollow);
+  }
+
   updateStatusDisplay();
 }
 
@@ -73,6 +77,9 @@ async function init() {
     onStepTrigger,
     onPlayStateChange
   });
+
+  // Szintetizátor BPM szinkronizálása a szekvenszerrel
+  synth.setBpm(sequencer.bpm);
 
   midi = new MidiService({
     onPortsChanged: ({ inputs, outputs, selectedInput, selectedOutput }) => {
@@ -100,6 +107,9 @@ async function init() {
     },
     onBpmUpdate: () => {
       if (sequencer.syncMode === "external") {
+        if (midi.measuredBpm) {
+          synth.setBpm(midi.measuredBpm);
+        }
         updateStatusDisplay();
       }
     }
@@ -132,11 +142,11 @@ async function init() {
     },
     onClear: () => {
       sequencer.clear();
-      ui.renderGrid(sequencer.pattern, sequencer.tracks);
+      ui.renderGrid(sequencer.pattern, sequencer.tracks, sequencer.currentPage);
     },
     onPreset: () => {
       sequencer.loadDefaultPreset();
-      ui.renderGrid(sequencer.pattern, sequencer.tracks);
+      ui.renderGrid(sequencer.pattern, sequencer.tracks, sequencer.currentPage);
     },
     onSyncChange: (e) => {
       const mode = e.target.value;
@@ -146,8 +156,29 @@ async function init() {
     },
     onBpmChange: (val) => {
       sequencer.setBpm(val);
+      synth.setBpm(sequencer.bpm);
       ui.syncTempoControls(sequencer.bpm);
       updateStatusDisplay();
+    },
+    onSwingChange: (val) => {
+      sequencer.setSwing(val);
+      ui.syncSwingControls(sequencer.swing);
+    },
+    onPageChange: (page) => {
+      sequencer.setPage(page);
+      ui.setActivePage(page);
+      ui.renderGrid(sequencer.pattern, sequencer.tracks, sequencer.currentPage);
+    },
+    onLoopLengthChange: (maxSteps) => {
+      sequencer.setMaxSteps(maxSteps);
+      ui.updateLoopLengthUI(sequencer.maxSteps);
+    },
+    onAutoFollowChange: (enabled) => {
+      sequencer.setAutoPageFollow(enabled);
+    },
+    onClearPage: () => {
+      sequencer.clearPage(sequencer.currentPage);
+      ui.renderGrid(sequencer.pattern, sequencer.tracks, sequencer.currentPage);
     },
     onInputPortChange: (e) => {
       midi.setInput(e.target.value);
@@ -165,7 +196,7 @@ async function init() {
           ui.setChannel(profile.defaultChannel);
         }
         sequencer.setTracks(profile.tracks);
-        ui.renderGrid(sequencer.pattern, sequencer.tracks);
+        ui.renderGrid(sequencer.pattern, sequencer.tracks, sequencer.currentPage);
         ui.renderMixer(sequencer.tracks, synth);
       }
       updateStatusDisplay();
@@ -189,7 +220,11 @@ async function init() {
   sequencer.setTracks(initialProfile.tracks);
   sequencer.loadDefaultPreset();
 
-  ui.renderGrid(sequencer.pattern, sequencer.tracks);
+  ui.syncTempoControls(sequencer.bpm);
+  ui.syncSwingControls(sequencer.swing);
+  ui.updateLoopLengthUI(sequencer.maxSteps);
+
+  ui.renderGrid(sequencer.pattern, sequencer.tracks, sequencer.currentPage);
   ui.renderMixer(sequencer.tracks, synth);
   ui.updateSyncMode(sequencer.syncMode === "external");
   updateStatusDisplay();

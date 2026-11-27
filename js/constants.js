@@ -1,4 +1,27 @@
 export const STEPS = 16;
+export const TOTAL_STEPS = 64;
+export const PAGE_STEPS = 16;
+export const NUM_PAGES = 4;
+export const LOOP_LENGTHS = [16, 32, 48, 64];
+
+export const TEMPO_SYNC_DIVISIONS = [
+  { id: "1/64", label: "1/64 (Hatvannegyed)", factor: 1 / 16 },
+  { id: "1/32t", label: "1/32t (Harmincketted triola)", factor: (1 / 8) * (2 / 3) },
+  { id: "1/32", label: "1/32 (Harmincketted)", factor: 1 / 8 },
+  { id: "1/16t", label: "1/16t (Tizenhatod triola)", factor: (1 / 4) * (2 / 3) },
+  { id: "1/16", label: "1/16 (Tizenhatod)", factor: 1 / 4 },
+  { id: "1/16d", label: "1/16d (Pontozott tizenhatod)", factor: (1 / 4) * 1.5 },
+  { id: "1/8t", label: "1/8t (Nyolcad triola)", factor: (1 / 2) * (2 / 3) },
+  { id: "1/8", label: "1/8 (Nyolcad)", factor: 1 / 2 },
+  { id: "1/8d", label: "1/8d (Pontozott nyolcad)", factor: (1 / 2) * 1.5 },
+  { id: "1/4t", label: "1/4t (Negyed triola)", factor: 1 * (2 / 3) },
+  { id: "1/4", label: "1/4 (Negyed)", factor: 1 },
+  { id: "1/4d", label: "1/4d (Pontozott negyed)", factor: 1 * 1.5 },
+  { id: "1/2", label: "1/2 (Fél)", factor: 2 },
+  { id: "1/1", label: "1/1 (Egész ütem)", factor: 4 },
+  { id: "2/1", label: "2/1 (Két ütem)", factor: 8 }
+];
+
 export const INTENSITY_VELOCITIES = [0, 55, 95, 127];
 export const INTENSITY_LABELS = ["", "55", "95", "127"];
 
@@ -574,33 +597,38 @@ export const STRUDEL_EFX_CATALOG = {
   },
   delay: {
     name: "Sztereó Delay (.delay)",
+    syncSupported: true,
     param1: { label: "Késleltetés ideje", min: 30, max: 800, step: 10, default: 250, unit: "ms" },
     param2: { label: "Feedback (Visszacsatolás)", min: 0, max: 90, step: 1, default: 45, unit: "%" },
-    snippet: (trackId, p1, p2) => `s("${trackId}").delay(${(p1 / 1000).toFixed(2)}).delayfeedback(${(p2 / 100).toFixed(2)})`
+    snippet: (trackId, p1, p2, syncDiv) => syncDiv ? `s("${trackId}").delay("${syncDiv}").delayfeedback(${(p2 / 100).toFixed(2)})` : `s("${trackId}").delay(${(p1 / 1000).toFixed(2)}).delayfeedback(${(p2 / 100).toFixed(2)})`
   },
   reverb: {
     name: "Térzengés / Reverb (.room)",
+    syncSupported: false,
     param1: { label: "Szobaméret / Decay", min: 0.3, max: 5.0, step: 0.1, default: 2.2, unit: "s" },
     param2: { label: "Csillapítás (Damp)", min: 0, max: 100, step: 1, default: 35, unit: "%" },
     snippet: (trackId, p1) => `s("${trackId}").room(${(p1 / 5).toFixed(2)}).roomsize(${Number(p1).toFixed(1)})`
   },
   tremolo: {
     name: "Tremolo moduláció (.tremolo)",
+    syncSupported: true,
     param1: { label: "Sebesség (Rate)", min: 0.5, max: 16, step: 0.2, default: 4.5, unit: "Hz" },
     param2: { label: "Moduláció mélység", min: 0, max: 100, step: 1, default: 60, unit: "%" },
-    snippet: (trackId, p1, p2) => `s("${trackId}").tremolo(${Number(p1).toFixed(1)}).tremolodepth(${(p2 / 100).toFixed(2)})`
+    snippet: (trackId, p1, p2, syncDiv) => syncDiv ? `s("${trackId}").tremolo("${syncDiv}").tremolodepth(${(p2 / 100).toFixed(2)})` : `s("${trackId}").tremolo(${Number(p1).toFixed(1)}).tremolodepth(${(p2 / 100).toFixed(2)})`
   },
   flanger: {
     name: "Flanger / Chorus (.flanger)",
+    syncSupported: true,
     param1: { label: "LFO Sebesség", min: 0.1, max: 8, step: 0.1, default: 1.2, unit: "Hz" },
     param2: { label: "Visszacsatolás", min: 0, max: 90, step: 1, default: 50, unit: "%" },
-    snippet: (trackId, p1) => `s("${trackId}").flanger(${Number(p1).toFixed(1)})`
+    snippet: (trackId, p1, p2, syncDiv) => syncDiv ? `s("${trackId}").flanger("${syncDiv}")` : `s("${trackId}").flanger(${Number(p1).toFixed(1)})`
   },
   phaser: {
     name: "Phaser moduláció (.phaser)",
+    syncSupported: true,
     param1: { label: "LFO Sebesség", min: 0.1, max: 6, step: 0.1, default: 0.8, unit: "Hz" },
     param2: { label: "Fázis mélység", min: 0, max: 100, step: 1, default: 65, unit: "%" },
-    snippet: (trackId, p1) => `s("${trackId}").phaser(${Number(p1).toFixed(1)})`
+    snippet: (trackId, p1, p2, syncDiv) => syncDiv ? `s("${trackId}").phaser("${syncDiv}")` : `s("${trackId}").phaser(${Number(p1).toFixed(1)})`
   }
 };
 
