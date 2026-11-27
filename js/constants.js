@@ -534,3 +534,73 @@ export const DRUM_PROFILES = {
     ]
   }
 };
+
+export const STRUDEL_EFX_CATALOG = {
+  none: {
+    name: "Nincs effekt (Bypass)",
+    param1: { label: "Nincs paraméter", min: 0, max: 100, step: 1, default: 0, unit: "%" },
+    param2: { label: "Nincs paraméter", min: 0, max: 100, step: 1, default: 0, unit: "%" },
+    snippet: (trackId) => `s("${trackId}")`
+  },
+  lpf: {
+    name: "Lowpass Filter (.lpf)",
+    param1: { label: "Vágási frekvencia", min: 100, max: 16000, step: 50, default: 2500, unit: "Hz" },
+    param2: { label: "Rezonancia (Q)", min: 0.5, max: 12, step: 0.1, default: 2.0, unit: "Q" },
+    snippet: (trackId, p1, p2) => `s("${trackId}").lpf(${Math.round(p1)}).lpq(${Number(p2).toFixed(1)})`
+  },
+  hpf: {
+    name: "Highpass Filter (.hpf)",
+    param1: { label: "Vágási frekvencia", min: 40, max: 6000, step: 20, default: 400, unit: "Hz" },
+    param2: { label: "Rezonancia (Q)", min: 0.5, max: 10, step: 0.1, default: 1.5, unit: "Q" },
+    snippet: (trackId, p1, p2) => `s("${trackId}").hpf(${Math.round(p1)}).hpq(${Number(p2).toFixed(1)})`
+  },
+  bpf: {
+    name: "Bandpass Filter (.bpf)",
+    param1: { label: "Középfrekvencia", min: 200, max: 8000, step: 50, default: 1200, unit: "Hz" },
+    param2: { label: "Sávszélesség (Q)", min: 0.5, max: 8, step: 0.1, default: 2.0, unit: "Q" },
+    snippet: (trackId, p1, p2) => `s("${trackId}").bpf(${Math.round(p1)}).bpq(${Number(p2).toFixed(1)})`
+  },
+  distort: {
+    name: "Torzítás / Saturation (.distort)",
+    param1: { label: "Drive erősség", min: 0, max: 100, step: 1, default: 40, unit: "%" },
+    param2: { label: "Karakter", min: 0, max: 100, step: 1, default: 50, unit: "%" },
+    snippet: (trackId, p1) => `s("${trackId}").distort(${(p1 / 50).toFixed(2)})`
+  },
+  crush: {
+    name: "Bitcrusher (.crush)",
+    param1: { label: "Felbontás (Bitek)", min: 2, max: 16, step: 1, default: 6, unit: "bit" },
+    param2: { label: "Downsampling", min: 1, max: 16, step: 1, default: 3, unit: "x" },
+    snippet: (trackId, p1) => `s("${trackId}").crush(${Math.round(p1)})`
+  },
+  delay: {
+    name: "Sztereó Delay (.delay)",
+    param1: { label: "Késleltetés ideje", min: 30, max: 800, step: 10, default: 250, unit: "ms" },
+    param2: { label: "Feedback (Visszacsatolás)", min: 0, max: 90, step: 1, default: 45, unit: "%" },
+    snippet: (trackId, p1, p2) => `s("${trackId}").delay(${(p1 / 1000).toFixed(2)}).delayfeedback(${(p2 / 100).toFixed(2)})`
+  },
+  reverb: {
+    name: "Térzengés / Reverb (.room)",
+    param1: { label: "Szobaméret / Decay", min: 0.3, max: 5.0, step: 0.1, default: 2.2, unit: "s" },
+    param2: { label: "Csillapítás (Damp)", min: 0, max: 100, step: 1, default: 35, unit: "%" },
+    snippet: (trackId, p1) => `s("${trackId}").room(${(p1 / 5).toFixed(2)}).roomsize(${Number(p1).toFixed(1)})`
+  },
+  tremolo: {
+    name: "Tremolo moduláció (.tremolo)",
+    param1: { label: "Sebesség (Rate)", min: 0.5, max: 16, step: 0.2, default: 4.5, unit: "Hz" },
+    param2: { label: "Moduláció mélység", min: 0, max: 100, step: 1, default: 60, unit: "%" },
+    snippet: (trackId, p1, p2) => `s("${trackId}").tremolo(${Number(p1).toFixed(1)}).tremolodepth(${(p2 / 100).toFixed(2)})`
+  },
+  flanger: {
+    name: "Flanger / Chorus (.flanger)",
+    param1: { label: "LFO Sebesség", min: 0.1, max: 8, step: 0.1, default: 1.2, unit: "Hz" },
+    param2: { label: "Visszacsatolás", min: 0, max: 90, step: 1, default: 50, unit: "%" },
+    snippet: (trackId, p1) => `s("${trackId}").flanger(${Number(p1).toFixed(1)})`
+  },
+  phaser: {
+    name: "Phaser moduláció (.phaser)",
+    param1: { label: "LFO Sebesség", min: 0.1, max: 6, step: 0.1, default: 0.8, unit: "Hz" },
+    param2: { label: "Fázis mélység", min: 0, max: 100, step: 1, default: 65, unit: "%" },
+    snippet: (trackId, p1) => `s("${trackId}").phaser(${Number(p1).toFixed(1)})`
+  }
+};
+

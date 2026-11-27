@@ -118,20 +118,9 @@ async function init() {
       sequencer.setStepVelocity(trackIdx, stepIdx, newVel);
       ui.applyStepVelocityVisual(btn, newVel);
     },
-    onFxChange: (fxName, param, value) => {
-      if (!synth) return;
-      if (fxName === "drive") {
-        if (param === "amount") synth.setDrive(value, synth.fx.drive.dryWet);
-        if (param === "dryWet") synth.setDrive(synth.fx.drive.amount, value);
-      } else if (fxName === "filter") {
-        if (param === "cutoff") synth.setFilter(value, synth.fx.filter.res, synth.fx.filter.dryWet);
-        if (param === "dryWet") synth.setFilter(synth.fx.filter.cutoff, synth.fx.filter.res, value);
-      } else if (fxName === "delay") {
-        if (param === "time") synth.setDelay(value, synth.fx.delay.feedback, synth.fx.delay.dryWet);
-        if (param === "dryWet") synth.setDelay(synth.fx.delay.time, synth.fx.delay.feedback, value);
-      } else if (fxName === "reverb") {
-        if (param === "decay") synth.setReverb(value, synth.fx.reverb.dryWet);
-        if (param === "dryWet") synth.setReverb(synth.fx.reverb.decay, value);
+    onAuditionVoice: (trackId) => {
+      if (synth && ui.isSynthEnabled()) {
+        synth.trigger(trackId, 105, ui.getProfileKey());
       }
     },
     onPlayToggle: () => {
@@ -190,6 +179,8 @@ async function init() {
       // Csatornaváltáskor nincs szükség újrarajzolásra
     }
   });
+
+  ui.setSynth(synth);
 
   // Dobgépek listájának betöltése a csoportosított <optgroup> struktúrával
   ui.populateDrumMachines(DRUM_PROFILES, "tr808");

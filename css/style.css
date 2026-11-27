@@ -1,18 +1,20 @@
 :root {
-  --bg: #0f1117;
-  --panel: #161a23;
-  --panel-2: #1e2430;
-  --panel-3: #272f3e;
+  --bg: #0c0e14;
+  --panel: #141822;
+  --panel-2: #1b212f;
+  --panel-3: #242c3d;
+  --panel-hover: #2b3447;
   --text: #eef2f7;
-  --muted: #94a3b8;
+  --muted: #8b99ad;
   --accent: #38bdf8;
+  --accent-rgb: 56, 189, 248;
   --accent-2: #f97316;
   --active: #22c55e;
   --danger: #ef4444;
   --warning: #f59e0b;
-  --border: #2d3748;
-  --border-light: #475569;
-  --vel-soft: #3b82f6;
+  --border: #283244;
+  --border-light: #3d4a61;
+  --vel-soft: #38bdf8;
   --vel-med: #06b6d4;
   --vel-high: #f59e0b;
 }
@@ -21,69 +23,89 @@
   box-sizing: border-box;
 }
 
-body {
+html, body {
   margin: 0;
-  padding: 16px;
-  font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+  padding: 0;
+  height: 100vh;
+  width: 100vw;
+  overflow: hidden;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   background: var(--bg);
   color: var(--text);
+  font-size: 13px;
 }
 
 .app {
-  max-width: 1440px;
-  margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  height: 100vh;
+  padding: 8px 10px;
+  gap: 8px;
+  overflow: hidden;
 }
 
-header {
+/* ==========================================================================
+   1. FELSŐ LÉC & VEZÉRLŐK (TOP BAR)
+   ========================================================================== */
+.top-bar {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
   align-items: center;
-  gap: 10px;
+  justify-content: space-between;
+  gap: 8px;
   background: var(--panel);
-  padding: 12px 18px;
-  border-radius: 10px;
   border: 1px solid var(--border);
-}
-
-h1 {
-  margin: 0;
-  font-size: 1.2rem;
-}
-
-.subtitle {
-  margin: 3px 0 0;
-  color: var(--muted);
-  font-size: 0.82rem;
-}
-
-.controls {
-  display: flex;
+  border-radius: 8px;
+  padding: 6px 12px;
+  flex-shrink: 0;
   flex-wrap: wrap;
-  gap: 10px;
-  align-items: end;
-  background: var(--panel);
-  padding: 12px 16px;
-  border-radius: 10px;
-  border: 1px solid var(--border);
 }
 
-.field {
+.logo-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.logo-group h1 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  background: linear-gradient(135deg, #38bdf8, #818cf8);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  white-space: nowrap;
+}
+
+.version-tag {
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: #38bdf8;
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
+.quick-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.field-compact {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  min-width: 135px;
+  gap: 2px;
 }
 
-label {
-  font-size: 0.72rem;
+.field-compact label {
+  font-size: 0.62rem;
   color: var(--muted);
   text-transform: uppercase;
-  letter-spacing: 0.04em;
   font-weight: 600;
+  letter-spacing: 0.03em;
 }
 
 select,
@@ -92,101 +114,150 @@ button {
   background: var(--panel-2);
   color: var(--text);
   border: 1px solid var(--border);
-  border-radius: 7px;
-  padding: 6px 10px;
-  font-size: 0.86rem;
+  border-radius: 5px;
+  padding: 4px 8px;
+  font-size: 0.8rem;
+  outline: none;
 }
 
-input[type="range"] {
-  accent-color: var(--accent);
-  cursor: pointer;
-}
-
-.tempo-group {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.tempo-group input[type="number"] {
-  width: 68px;
-}
-
-.tempo-group input[type="range"] {
-  width: 100px;
+select:focus,
+input[type="number"]:focus {
+  border-color: var(--accent);
 }
 
 button {
   cursor: pointer;
   font-weight: 600;
-  transition: background 0.15s ease, transform 0.05s ease;
+  transition: all 0.12s ease;
 }
 
 button:hover {
-  background: #283142;
-}
-
-button:active {
-  transform: translateY(1px);
+  background: var(--panel-hover);
+  border-color: var(--border-light);
 }
 
 button.primary {
-  background: var(--active);
-  color: #06240d;
-  border-color: var(--active);
+  background: #166534;
+  color: #86efac;
+  border-color: #22c55e;
+}
+
+button.primary:hover {
+  background: #15803d;
 }
 
 button.primary.playing {
-  background: var(--accent-2);
-  color: #fff;
-  border-color: var(--accent-2);
+  background: #c2410c;
+  color: #fed7aa;
+  border-color: #f97316;
 }
 
-button:disabled,
-select:disabled,
-input:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+.tempo-inner {
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 
-.status {
-  font-size: 0.82rem;
+.tempo-inner input[type="number"] {
+  width: 52px;
+  text-align: center;
+  padding: 4px 2px;
+}
+
+.tempo-inner input[type="range"] {
+  width: 70px;
+}
+
+.audio-toggle {
+  margin-left: 2px;
+}
+
+.checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  user-select: none;
+  font-size: 0.78rem;
+  color: #86efac;
+  font-weight: 600;
+}
+
+.checkbox-label input {
+  accent-color: var(--active);
+  width: 14px;
+  height: 14px;
+  cursor: pointer;
+}
+
+.status-box {
+  font-size: 0.72rem;
   color: var(--muted);
   text-align: right;
-  line-height: 1.35;
+  line-height: 1.25;
+  white-space: nowrap;
 }
 
-/* Studio Workspace Layout */
-.studio-layout {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
+/* ==========================================================================
+   2. FŐ MUNKAHELYI GRID (SEQUENCER + INSPECTOR)
+   ========================================================================== */
+.studio-workspace {
+  display: grid;
+  grid-template-columns: 1fr 390px;
+  gap: 8px;
+  flex: 1;
+  min-height: 0; /* Megakadályozza a flexbox túlcsordulását */
 }
 
 .panel-card {
   background: var(--panel);
   border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 14px 16px;
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .panel-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  flex-wrap: wrap;
   gap: 8px;
-  margin-bottom: 10px;
+  padding: 6px 10px;
+  background: rgba(0, 0, 0, 0.2);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.panel-title-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .panel-header h3 {
   margin: 0;
-  font-size: 0.95rem;
+  font-size: 0.85rem;
+  font-weight: 700;
   color: var(--text);
 }
 
+.active-track-badge {
+  font-size: 0.7rem;
+  color: var(--muted);
+  background: var(--panel-2);
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+}
+
+.active-track-badge strong {
+  color: var(--accent);
+}
+
 .legend-hint {
-  font-size: 0.75rem;
+  font-size: 0.68rem;
   color: var(--muted);
 }
 
@@ -194,75 +265,111 @@ input:disabled {
   color: var(--accent);
 }
 
-/* Compact Step Sequencer Grid */
+/* ==========================================================================
+   KOMPAKT SZEKVENSZER RÁCS
+   ========================================================================== */
+.sequencer-panel {
+  display: flex;
+  flex-direction: column;
+}
+
 .grid-wrapper {
-  background: var(--panel-2);
-  padding: 12px;
-  border-radius: 8px;
-  border: 1px solid var(--border);
-  overflow-x: auto;
-  max-height: 52vh;
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
+  overflow-x: auto;
+  padding: 6px 8px;
+  background: #0f121a;
+}
+
+#sequencerGrid {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 680px;
 }
 
 .step-header,
 .track-row {
   display: grid;
-  grid-template-columns: 160px repeat(16, minmax(32px, 1fr));
-  gap: 5px;
+  grid-template-columns: 115px repeat(16, minmax(28px, 1fr));
+  gap: 4px;
   align-items: center;
-  margin-bottom: 4px;
 }
 
 .step-header {
-  margin-bottom: 8px;
   position: sticky;
   top: 0;
-  background: var(--panel-2);
-  z-index: 5;
+  background: #0f121a;
+  z-index: 10;
   padding-bottom: 4px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 3px;
 }
 
 .beat-num {
   text-align: center;
-  font-size: 0.72rem;
+  font-size: 0.66rem;
   color: var(--muted);
-  padding: 3px 0;
-  border-radius: 4px;
+  padding: 2px 0;
+  border-radius: 3px;
+  font-weight: 600;
 }
 
 .beat-num.current {
   background: var(--accent);
-  color: #07131a;
-  font-weight: 700;
+  color: #041018;
+  font-weight: 800;
+}
+
+.track-row {
+  border-radius: 5px;
+  padding: 2px 4px;
+  transition: background 0.1s ease;
+}
+
+.track-row:hover {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.track-row.selected {
+  background: rgba(56, 189, 248, 0.08);
+  outline: 1px solid rgba(56, 189, 248, 0.4);
 }
 
 .track-meta {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding-right: 6px;
+  gap: 1px;
+  padding-right: 4px;
+  cursor: pointer;
+  user-select: none;
 }
 
 .track-name {
-  font-weight: 600;
-  font-size: 0.82rem;
+  font-weight: 700;
+  font-size: 0.76rem;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  color: var(--text);
+}
+
+.track-row.selected .track-name {
+  color: var(--accent);
 }
 
 .track-note {
-  font-size: 0.7rem;
+  font-size: 0.63rem;
   color: var(--muted);
 }
 
 .step-btn {
-  height: 32px;
+  height: 26px;
   padding: 0;
-  border-radius: 5px;
-  background: #151922;
-  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: #141720;
+  border: 1px solid #232a38;
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
@@ -274,13 +381,13 @@ input:disabled {
 }
 
 .step-btn:nth-child(4n + 2) {
-  border-left: 2px solid var(--border-light);
+  border-left: 2px solid #3c495f;
 }
 
 .step-bar {
   width: 100%;
   pointer-events: none;
-  transition: height 0.05s ease, background 0.1s ease;
+  transition: height 0.04s ease;
 }
 
 .step-label {
@@ -288,9 +395,9 @@ input:disabled {
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  font-size: 0.62rem;
+  font-size: 0.58rem;
   font-weight: 700;
-  color: rgba(255, 255, 255, 0.9);
+  color: rgba(255, 255, 255, 0.95);
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
   pointer-events: none;
 }
@@ -301,79 +408,278 @@ input:disabled {
 }
 
 .step-btn.current .step-bar {
-  filter: brightness(1.3);
+  filter: brightness(1.35);
 }
 
-/* Master FX Grid */
-.fx-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-  gap: 12px;
-  margin-bottom: 14px;
+/* ==========================================================================
+   SÁV INSPECTOR PANEL (FÜLEKKEL)
+   ========================================================================== */
+.inspector-panel {
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
 }
 
-.fx-card {
+.inspector-target {
+  color: var(--accent);
+  font-weight: 800;
+}
+
+.quick-track-selector {
+  display: flex;
+  gap: 3px;
+  overflow-x: auto;
+  max-width: 170px;
+}
+
+.quick-track-btn {
+  padding: 2px 5px;
+  font-size: 0.65rem;
+  border-radius: 3px;
   background: var(--panel-2);
-  padding: 12px 14px;
-  border-radius: 8px;
   border: 1px solid var(--border);
+  color: var(--muted);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.quick-track-btn.active {
+  background: var(--accent);
+  color: #04121a;
+  border-color: var(--accent);
+  font-weight: 700;
+}
+
+/* Inspector Tabs */
+.inspector-tabs {
+  display: flex;
+  background: var(--panel-2);
+  border-bottom: 1px solid var(--border);
+}
+
+.tab-btn {
+  flex: 1;
+  padding: 6px 4px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+  transition: all 0.15s ease;
+}
+
+.tab-btn:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.tab-btn.active {
+  color: var(--accent);
+  background: var(--panel);
+  border-bottom: 2px solid var(--accent);
+}
+
+.tab-content {
+  display: none;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px;
+}
+
+.tab-content.active {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
-.fx-title {
-  font-size: 0.84rem;
-  font-weight: 700;
-  color: var(--accent);
-}
-
-.fx-controls {
+.param-grid {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  font-size: 0.74rem;
-  color: var(--muted);
+  gap: 7px;
 }
 
-.fx-row {
+.param-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  background: var(--panel-2);
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+}
+
+.param-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
 }
 
-.dry-wet-row {
-  color: #38bdf8;
+.param-header label {
+  font-size: 0.7rem;
+  color: var(--text);
   font-weight: 600;
-  border-top: 1px solid rgba(255, 255, 255, 0.07);
-  padding-top: 4px;
-  margin-top: 2px;
 }
 
-/* Mixer Console Channels */
+.param-val {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--accent);
+  font-family: monospace;
+}
+
+.param-val.highlight {
+  color: #86efac;
+}
+
+.sub-param-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.65rem;
+  color: var(--muted);
+  margin-top: 4px;
+}
+
+input[type="range"] {
+  width: 100%;
+  accent-color: var(--accent);
+  cursor: pointer;
+  height: 5px;
+}
+
+.inspector-footer-row {
+  display: flex;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.audition-btn {
+  flex: 2;
+  background: #0369a1;
+  color: #fff;
+  border-color: #0284c7;
+  padding: 6px 10px;
+  font-size: 0.75rem;
+  border-radius: 5px;
+}
+
+.audition-btn:hover {
+  background: #0284c7;
+}
+
+.reset-btn {
+  flex: 1;
+  background: var(--panel-3);
+  color: var(--muted);
+  border-color: var(--border);
+  padding: 6px 8px;
+  font-size: 0.72rem;
+  border-radius: 5px;
+}
+
+.reset-btn:hover {
+  color: var(--text);
+  background: #2f384a;
+}
+
+/* EFX Rack inside Inspector */
+.efx-rack {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.efx-select {
+  width: 100%;
+  font-weight: 600;
+  border-color: var(--accent);
+}
+
+.efx-dry-wet-item {
+  border-left: 3px solid #38bdf8;
+}
+
+.track-code-box {
+  background: #0a0d14;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.code-title {
+  font-size: 0.65rem;
+  color: var(--muted);
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.track-code-box code {
+  color: #a5f3fc;
+  font-family: monospace;
+  font-size: 0.75rem;
+  word-break: break-all;
+}
+
+/* ==========================================================================
+   3. MIXER KONZOL (ALSÓ RÉSZ)
+   ========================================================================== */
+.mixer-panel {
+  height: 185px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.mixer-hint {
+  font-size: 0.68rem;
+  color: var(--muted);
+}
+
 .mixer-channels-container {
   display: flex;
-  gap: 8px;
+  gap: 6px;
   overflow-x: auto;
-  padding: 8px 4px 12px;
+  overflow-y: hidden;
+  padding: 6px 8px 8px;
+  flex: 1;
+  min-height: 0;
+  background: #0f121a;
 }
 
 .channel-strip {
-  min-width: 105px;
-  max-width: 115px;
+  min-width: 76px;
+  max-width: 82px;
   flex: 0 0 auto;
-  background: var(--panel-2);
+  background: var(--panel);
   border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 10px 8px;
+  border-radius: 6px;
+  padding: 6px 4px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 4px;
   align-items: center;
+  transition: all 0.12s ease;
+  cursor: pointer;
+}
+
+.channel-strip:hover {
+  background: var(--panel-2);
+  border-color: var(--border-light);
+}
+
+.channel-strip.selected {
+  border-color: var(--accent);
+  background: rgba(56, 189, 248, 0.07);
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.25);
 }
 
 .ch-title {
-  font-size: 0.76rem;
+  font-size: 0.72rem;
   font-weight: 700;
   text-align: center;
   white-space: nowrap;
@@ -383,112 +689,190 @@ input:disabled {
   color: var(--text);
 }
 
-.ch-badge {
-  font-size: 0.65rem;
-  color: var(--muted);
-  background: #11141c;
-  padding: 2px 5px;
-  border-radius: 4px;
+.channel-strip.selected .ch-title {
+  color: var(--accent);
 }
 
-.ch-knob-group {
+.ch-badge {
+  font-size: 0.6rem;
+  color: var(--muted);
+  background: #090c12;
+  padding: 1px 4px;
+  border-radius: 3px;
+}
+
+/* Panorama csúszka: jobbra-balra */
+.pan-group {
   display: flex;
   flex-direction: column;
   width: 100%;
-  gap: 2px;
-  font-size: 0.68rem;
-  color: var(--muted);
+  gap: 1px;
 }
 
-.ch-knob-group label {
+.pan-header {
   display: flex;
   justify-content: space-between;
-  font-size: 0.66rem;
-  text-transform: none;
+  font-size: 0.6rem;
+  color: var(--muted);
+  padding: 0 2px;
 }
 
-.ch-knob-group input[type="range"] {
+.pan-val {
+  font-weight: 700;
+  color: #38bdf8;
+  font-family: monospace;
+}
+
+.pan-slider {
   width: 100%;
+  height: 4px;
+  cursor: pointer;
+  accent-color: #38bdf8;
 }
 
-.ch-btns {
+/* Hangerő Fader: LE-FEL FÜGGŐLEGES CSÚSZKA */
+.fader-vertical-group {
   display: flex;
-  gap: 6px;
-  width: 100%;
+  flex-direction: column;
+  align-items: center;
   justify-content: center;
-  margin: 2px 0;
+  flex: 1;
+  width: 100%;
+  position: relative;
+  gap: 2px;
+}
+
+.vol-fader {
+  -webkit-appearance: slider-vertical;
+  appearance: slider-vertical;
+  writing-mode: vertical-lr;
+  direction: rtl;
+  width: 20px;
+  height: 64px;
+  padding: 0 2px;
+  accent-color: #22c55e;
+  cursor: pointer;
+}
+
+.vol-val {
+  font-size: 0.62rem;
+  font-family: monospace;
+  color: var(--muted);
+  text-align: center;
+}
+
+/* Mute / Solo Gombok SZIGORÚAN ALUL */
+.ch-bottom-btns {
+  display: flex;
+  gap: 3px;
+  width: 100%;
+  margin-top: auto;
 }
 
 .btn-ms {
   flex: 1;
-  padding: 4px 0;
-  font-size: 0.72rem;
+  padding: 3px 0;
+  font-size: 0.68rem;
   font-weight: 800;
-  border-radius: 4px;
-  background: var(--panel-3);
+  border-radius: 3px;
+  background: #1c2331;
   border: 1px solid var(--border);
   color: var(--muted);
+  text-align: center;
+  cursor: pointer;
+}
+
+.btn-ms:hover {
+  background: #293448;
 }
 
 .btn-ms.mute.active {
   background: var(--danger);
   color: #fff;
   border-color: var(--danger);
+  box-shadow: 0 0 6px rgba(239, 68, 68, 0.4);
 }
 
 .btn-ms.solo.active {
   background: var(--warning);
   color: #000;
   border-color: var(--warning);
+  box-shadow: 0 0 6px rgba(245, 158, 11, 0.4);
 }
 
-.fader-group {
+/* ==========================================================================
+   4. LÁBLÉC: STRUDEL CSATLAKOZÁS DRAWER
+   ========================================================================== */
+.strudel-footer {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  width: 100%;
-  gap: 4px;
-}
-
-.fader-group input[type="range"] {
-  width: 100%;
-}
-
-.vol-label {
-  font-size: 0.68rem;
-  color: var(--muted);
-  font-family: monospace;
-}
-
-/* Strudel Integration Box */
-.strudel-box {
-  background: var(--panel);
-  padding: 14px 18px;
-  border-radius: 10px;
-  border: 1px solid var(--border);
-}
-
-.strudel-header {
-  display: flex;
   justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.help {
+  gap: 8px;
   background: var(--panel);
-  padding: 12px 16px;
-  border-radius: 10px;
   border: 1px solid var(--border);
-  font-size: 0.82rem;
-  color: var(--muted);
-  line-height: 1.45;
+  border-radius: 6px;
+  padding: 5px 10px;
+  flex-shrink: 0;
 }
 
-code {
-  background: var(--panel-2);
-  padding: 2px 5px;
+.strudel-status-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.strudel-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #38bdf8;
+}
+
+.strudel-status-line code {
+  font-size: 0.75rem;
+  background: #090c12;
+  padding: 2px 6px;
   border-radius: 4px;
+  color: #a5f3fc;
+  border: 1px solid var(--border);
+}
+
+.strudel-btn-group {
+  display: flex;
+  gap: 6px;
+}
+
+.btn-cyan {
+  background: #0284c7;
+  color: #fff;
+  border: 1px solid #38bdf8;
+  font-size: 0.72rem;
+  padding: 3px 8px;
+  border-radius: 4px;
+}
+
+.btn-cyan:hover {
+  background: #0369a1;
+}
+
+.btn-dark {
+  background: var(--panel-2);
   color: var(--text);
+  border: 1px solid var(--border);
+  font-size: 0.72rem;
+  padding: 3px 8px;
+  border-radius: 4px;
+}
+
+.btn-dark:hover {
+  background: #2b3447;
+}
+
+.copy-alert {
+  display: none;
+  font-size: 0.72rem;
+  color: #4ade80;
+  font-weight: 600;
 }

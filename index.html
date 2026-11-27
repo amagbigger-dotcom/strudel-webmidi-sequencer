@@ -3,217 +3,312 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Strudel WebMIDI 8x16 Dobszekvenszer</title>
+  <title>Strudel WebMIDI Dobszekvenszer & Stúdió Mixer</title>
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
   <div class="app">
-    <header>
-      <div>
-        <h1>Strudel WebMIDI Dobszekvenszer & Stúdió Mixer</h1>
-        <p class="subtitle">Dinamikus sávok · 0–127 MIDI Velocity · Sávonkénti Mixer (Vol/Pan/Tune/Decay/M/S) · Master FX Rack (Dry/Wet)</p>
-      </div>
-      <div class="status" id="midiStatus">WebMIDI inicializálás...</div>
-    </header>
-
-    <section class="controls">
-      <button id="playBtn" class="primary">Lejátszás</button>
-      <button id="clearBtn">Törlés</button>
-      <button id="presetBtn">Alap ritmus</button>
-
-      <div class="field" style="min-width: 140px;">
-        <label for="syncModeSelect">Sync mód</label>
-        <select id="syncModeSelect">
-          <option value="internal" selected>Internal (Belső)</option>
-          <option value="external">External (MIDI Clock)</option>
-        </select>
+    <!-- Felső léc & Vezérlők -->
+    <header class="top-bar">
+      <div class="logo-group">
+        <h1>Strudel WebMIDI Szekvenszer</h1>
+        <span class="version-tag">Studio v2.5</span>
       </div>
 
-      <div class="field" id="tempoField" style="min-width: 185px;">
-        <label for="bpmInput">Tempó (BPM)</label>
-        <div class="tempo-group">
-          <input id="bpmInput" type="number" min="40" max="240" value="124" />
-          <input id="bpmSlider" type="range" min="40" max="240" value="124" />
+      <div class="quick-controls">
+        <button id="playBtn" class="primary">▶ Lejátszás</button>
+        <button id="clearBtn">Törlés</button>
+        <button id="presetBtn">Alap ritmus</button>
+
+        <div class="field-compact">
+          <label for="syncModeSelect">Sync</label>
+          <select id="syncModeSelect">
+            <option value="internal" selected>Belső (Internal)</option>
+            <option value="external">Külső (MIDI Clock)</option>
+          </select>
+        </div>
+
+        <div class="field-compact tempo-field">
+          <label for="bpmInput">BPM</label>
+          <div class="tempo-inner">
+            <input id="bpmInput" type="number" min="40" max="240" value="124" />
+            <input id="bpmSlider" type="range" min="40" max="240" value="124" />
+          </div>
+        </div>
+
+        <div class="field-compact">
+          <label for="drumMachineSelect">Dobgép modell</label>
+          <select id="drumMachineSelect"></select>
+        </div>
+
+        <div class="field-compact">
+          <label for="midiOutSelect">MIDI Kimenet</label>
+          <select id="midiOutSelect"></select>
+        </div>
+
+        <div class="field-compact">
+          <label for="midiInSelect">MIDI Bemenet (Sync)</label>
+          <select id="midiInSelect"></select>
+        </div>
+
+        <div class="field-compact ch-select">
+          <label for="midiChannel">Ch</label>
+          <select id="midiChannel">
+            <option value="9" selected>10 (Dob)</option>
+            <option value="0">1</option>
+            <option value="1">2</option>
+            <option value="2">3</option>
+            <option value="3">4</option>
+            <option value="4">5</option>
+            <option value="5">6</option>
+            <option value="6">7</option>
+            <option value="7">8</option>
+            <option value="8">9</option>
+            <option value="10">11</option>
+            <option value="11">12</option>
+            <option value="12">13</option>
+            <option value="13">14</option>
+            <option value="14">15</option>
+            <option value="15">16</option>
+          </select>
+        </div>
+
+        <div class="field-compact audio-toggle">
+          <label class="checkbox-label" title="Beépített Web Audio szintézis ki/be kapcsolása">
+            <input type="checkbox" id="synthToggle" checked />
+            <span>🔊 Hang</span>
+          </label>
         </div>
       </div>
 
-      <div class="field">
-        <label for="midiInSelect">MIDI Sync bemenet</label>
-        <select id="midiInSelect"></select>
-      </div>
+      <div class="status-box" id="midiStatus">WebMIDI inicializálás...</div>
+    </header>
 
-      <div class="field">
-        <label for="midiOutSelect">MIDI kimeneti port</label>
-        <select id="midiOutSelect"></select>
-      </div>
-
-      <div class="field" style="min-width: 250px;">
-        <label for="drumMachineSelect">Strudel dobgép modell</label>
-        <select id="drumMachineSelect"></select>
-      </div>
-
-      <div class="field" style="min-width: 105px;">
-        <label for="midiChannel">MIDI csatorna</label>
-        <select id="midiChannel">
-          <option value="9" selected>10 (Dob)</option>
-          <option value="0">1</option>
-          <option value="1">2</option>
-          <option value="2">3</option>
-          <option value="3">4</option>
-          <option value="4">5</option>
-          <option value="5">6</option>
-          <option value="6">7</option>
-          <option value="7">8</option>
-          <option value="8">9</option>
-          <option value="10">11</option>
-          <option value="11">12</option>
-          <option value="12">13</option>
-          <option value="13">14</option>
-          <option value="14">15</option>
-          <option value="15">16</option>
-        </select>
-      </div>
-
-      <div class="field" style="min-width: 155px; justify-content: flex-end;">
-        <label style="display: flex; align-items: center; gap: 7px; cursor: pointer; user-select: none;">
-          <input type="checkbox" id="synthToggle" checked style="cursor: pointer; width: 16px; height: 16px; accent-color: var(--active);" />
-          <span style="text-transform: none; font-size: 0.86rem; font-weight: 600; color: #86efac;">🔊 Beépített hang</span>
-        </label>
-      </div>
-    </section>
-
-    <!-- Studio Workspace Layout -->
-    <div class="studio-layout">
-      <!-- 1. Compact Step Sequencer Panel -->
-      <section class="panel-card">
+    <!-- Fő munkafelület: Balra Kompakt Szekvenszer | Jobbra Sáv Paraméter Inspector -->
+    <div class="studio-workspace">
+      <!-- 1. Bal oszlop: Kompakt 16-lépéses szekvenszer rács -->
+      <section class="panel-card sequencer-panel" id="sequencerPanel">
         <div class="panel-header">
-          <h3>🥁 16-Lépéses Szekvenszer Rács</h3>
+          <div class="panel-title-group">
+            <h3>🥁 16-Lépéses Rács</h3>
+            <span class="active-track-badge">Aktív sáv: <strong id="activeTrackTag">-</strong></span>
+          </div>
           <div class="legend-hint">
-            <strong>Bal klikk:</strong> Be / Ki · 
-            <strong>Függőleges húzás / Egérgörgő:</strong> Velocity (0–127) · 
+            <strong>Klikk:</strong> Be/Ki · 
+            <strong>Húzás / Görgő:</strong> Velocity (0–127) · 
             <strong>Jobb klikk:</strong> Törlés
           </div>
         </div>
 
-        <div class="grid-wrapper">
+        <div class="grid-wrapper" id="gridWrapper">
           <div id="sequencerGrid"></div>
         </div>
       </section>
 
-      <!-- 2. Master FX & Mixer Console Panel -->
-      <section class="panel-card">
-        <!-- Master FX Rack with Dry/Wet -->
+      <!-- 2. Jobb oszlop: Sáv-specifikus Inspector Panel Fülekkel -->
+      <section class="panel-card inspector-panel" id="inspectorPanel">
         <div class="panel-header">
-          <h3>🎛️ Master Effektek (Dry / Wet vezérléssel)</h3>
-        </div>
-
-        <div class="fx-grid">
-          <!-- FX 1: Saturation / Drive -->
-          <div class="fx-card">
-            <div class="fx-title">🔥 Saturation / Drive</div>
-            <div class="fx-controls">
-              <div class="fx-row">
-                <span>Torzítás (Amount):</span>
-                <span id="driveAmountVal">0%</span>
-              </div>
-              <input type="range" id="driveAmount" min="0" max="1" step="0.01" value="0" />
-
-              <div class="fx-row dry-wet-row">
-                <span>Dry / Wet:</span>
-                <span id="driveDryWetVal">0%</span>
-              </div>
-              <input type="range" id="driveDryWet" min="0" max="1" step="0.01" value="0" />
-            </div>
+          <div class="panel-title-group">
+            <h3>🎛️ Sáv Inspector: <span id="inspectorTrackLabel" class="inspector-target">Bass Drum (BD)</span></h3>
           </div>
-
-          <!-- FX 2: Lowpass Filter -->
-          <div class="fx-card">
-            <div class="fx-title">🌊 Lowpass Filter</div>
-            <div class="fx-controls">
-              <div class="fx-row">
-                <span>Vágási frekvencia:</span>
-                <span id="filterCutoffVal">18 kHz</span>
-              </div>
-              <input type="range" id="filterCutoff" min="400" max="18000" step="100" value="18000" />
-
-              <div class="fx-row dry-wet-row">
-                <span>Dry / Wet:</span>
-                <span id="filterDryWetVal">0%</span>
-              </div>
-              <input type="range" id="filterDryWet" min="0" max="1" step="0.01" value="0" />
-            </div>
-          </div>
-
-          <!-- FX 3: Stereo Delay -->
-          <div class="fx-card">
-            <div class="fx-title">⏱️ Stereo Delay</div>
-            <div class="fx-controls">
-              <div class="fx-row">
-                <span>Késleltetés ideje:</span>
-                <span id="delayTimeVal">250 ms</span>
-              </div>
-              <input type="range" id="delayTime" min="0.05" max="0.8" step="0.01" value="0.25" />
-
-              <div class="fx-row dry-wet-row">
-                <span>Dry / Wet:</span>
-                <span id="delayDryWetVal">0%</span>
-              </div>
-              <input type="range" id="delayDryWet" min="0" max="1" step="0.01" value="0" />
-            </div>
-          </div>
-
-          <!-- FX 4: Studio Reverb -->
-          <div class="fx-card">
-            <div class="fx-title">🌌 Studio Reverb</div>
-            <div class="fx-controls">
-              <div class="fx-row">
-                <span>Tér / Lecsengés:</span>
-                <span id="reverbDecayVal">2.5s</span>
-              </div>
-              <input type="range" id="reverbDecay" min="0.5" max="5.0" step="0.1" value="2.5" />
-
-              <div class="fx-row dry-wet-row">
-                <span>Dry / Wet:</span>
-                <span id="reverbDryWetVal">0%</span>
-              </div>
-              <input type="range" id="reverbDryWet" min="0" max="1" step="0.01" value="0" />
-            </div>
+          <div class="quick-track-selector" id="inspectorQuickTracks">
+            <!-- Kis gombok a sávok gyors váltásához -->
           </div>
         </div>
 
-        <!-- Mixer Console -->
-        <div class="panel-header" style="margin-top: 14px;">
-          <h3>🎚️ Dobgép Mixer (Sávonkénti Volume, Pan, Hangolás, Decay, Mute/Solo)</h3>
+        <!-- Fülek / Tabs -->
+        <div class="inspector-tabs">
+          <button type="button" class="tab-btn active" data-tab="voice">🥁 Dobhang / Hangszer</button>
+          <button type="button" class="tab-btn" data-tab="eq">🎚️ 3-Sávos EQ</button>
+          <button type="button" class="tab-btn" data-tab="efx">✨ Strudel EFX</button>
         </div>
 
-        <div class="mixer-channels-container" id="mixerChannels">
-          <!-- Dynamically populated per drum machine tracks -->
+        <!-- Fül 1: Dobhang / Hangszer paraméterek -->
+        <div class="tab-content active" id="tabContentVoice">
+          <div class="param-grid">
+            <!-- 1. Tune -->
+            <div class="param-item">
+              <div class="param-header">
+                <label for="voiceTune">Hangolás (Tune / Pitch)</label>
+                <span id="voiceTuneVal" class="param-val">0 st</span>
+              </div>
+              <input type="range" id="voiceTune" min="-12" max="12" step="1" value="0" />
+            </div>
+
+            <!-- 2. Decay -->
+            <div class="param-item">
+              <div class="param-header">
+                <label for="voiceDecay">Lecsengés (Decay)</label>
+                <span id="voiceDecayVal" class="param-val">1.0x</span>
+              </div>
+              <input type="range" id="voiceDecay" min="0.1" max="3.0" step="0.05" value="1.0" />
+            </div>
+
+            <!-- 3. Tone -->
+            <div class="param-item">
+              <div class="param-header">
+                <label for="voiceTone">Hangszín / Fényesség (Tone)</label>
+                <span id="voiceToneVal" class="param-val">1.0x</span>
+              </div>
+              <input type="range" id="voiceTone" min="0.2" max="3.0" step="0.05" value="1.0" />
+            </div>
+
+            <!-- 4. Snap / Punch -->
+            <div class="param-item">
+              <div class="param-header">
+                <label for="voiceSnap">Tranzienst / Csattanás (Snap)</label>
+                <span id="voiceSnapVal" class="param-val">1.0x</span>
+              </div>
+              <input type="range" id="voiceSnap" min="0.0" max="2.0" step="0.05" value="1.0" />
+            </div>
+
+            <!-- 5. Attack Time -->
+            <div class="param-item">
+              <div class="param-header">
+                <label for="voiceAttack">Felfutás ideje (Attack)</label>
+                <span id="voiceAttackVal" class="param-val">3 ms</span>
+              </div>
+              <input type="range" id="voiceAttack" min="0.001" max="0.05" step="0.001" value="0.003" />
+            </div>
+
+            <!-- 6. Instrument Character -->
+            <div class="param-item">
+              <div class="param-header">
+                <label for="voiceCharacter">Hangszer Karakter (Sub / Body)</label>
+                <span id="voiceCharacterVal" class="param-val">1.0x</span>
+              </div>
+              <input type="range" id="voiceCharacter" min="0.0" max="2.0" step="0.05" value="1.0" />
+            </div>
+          </div>
+
+          <div class="inspector-footer-row">
+            <button type="button" id="testVoiceBtn" class="audition-btn">🔊 Hang tesztelése (Audition)</button>
+            <button type="button" id="resetVoiceBtn" class="reset-btn">⟲ Alapértékek</button>
+          </div>
+        </div>
+
+        <!-- Fül 2: 3-Sávos Equalizer -->
+        <div class="tab-content" id="tabContentEq">
+          <div class="param-grid">
+            <!-- Mély (Low Shelf) -->
+            <div class="param-item">
+              <div class="param-header">
+                <label for="eqLowGain">Mély emelés/vágás (Low Shelf)</label>
+                <span id="eqLowGainVal" class="param-val">0.0 dB</span>
+              </div>
+              <input type="range" id="eqLowGain" min="-15" max="15" step="0.5" value="0" />
+              <div class="sub-param-row">
+                <span>Frekvencia:</span>
+                <span id="eqLowFreqVal">120 Hz</span>
+              </div>
+              <input type="range" id="eqLowFreq" min="60" max="250" step="5" value="120" />
+            </div>
+
+            <!-- Közép (Mid Peaking) -->
+            <div class="param-item">
+              <div class="param-header">
+                <label for="eqMidGain">Közép emelés/vágás (Mid Peak)</label>
+                <span id="eqMidGainVal" class="param-val">0.0 dB</span>
+              </div>
+              <input type="range" id="eqMidGain" min="-15" max="15" step="0.5" value="0" />
+              <div class="sub-param-row">
+                <span>Frekvencia:</span>
+                <span id="eqMidFreqVal">1200 Hz</span>
+              </div>
+              <input type="range" id="eqMidFreq" min="300" max="4500" step="50" value="1200" />
+            </div>
+
+            <!-- Magas (High Shelf) -->
+            <div class="param-item">
+              <div class="param-header">
+                <label for="eqHighGain">Magas emelés/vágás (High Shelf)</label>
+                <span id="eqHighGainVal" class="param-val">0.0 dB</span>
+              </div>
+              <input type="range" id="eqHighGain" min="-15" max="15" step="0.5" value="0" />
+              <div class="sub-param-row">
+                <span>Frekvencia:</span>
+                <span id="eqHighFreqVal">6500 Hz</span>
+              </div>
+              <input type="range" id="eqHighFreq" min="3000" max="14000" step="100" value="6500" />
+            </div>
+          </div>
+
+          <div class="inspector-footer-row">
+            <button type="button" id="resetEqBtn" class="reset-btn">⟲ Flat EQ (Minden sáv 0 dB)</button>
+          </div>
+        </div>
+
+        <!-- Fül 3: Strudel EFX Rack csatornánként -->
+        <div class="tab-content" id="tabContentEfx">
+          <div class="efx-rack">
+            <div class="field">
+              <label for="channelEfxSelect">Választható Strudel Effekt erre a sávra</label>
+              <select id="channelEfxSelect" class="efx-select"></select>
+            </div>
+
+            <!-- Dry / Wet csúszka -->
+            <div class="param-item efx-dry-wet-item">
+              <div class="param-header">
+                <label for="channelEfxDryWet">Dry / Wet Mix</label>
+                <span id="channelEfxDryWetVal" class="param-val highlight">0%</span>
+              </div>
+              <input type="range" id="channelEfxDryWet" min="0" max="1" step="0.01" value="0" />
+            </div>
+
+            <!-- Param 1 -->
+            <div class="param-item" id="efxParam1Container">
+              <div class="param-header">
+                <label id="efxParam1Label" for="channelEfxP1">Paraméter 1</label>
+                <span id="efxParam1Val" class="param-val">0</span>
+              </div>
+              <input type="range" id="channelEfxP1" min="0" max="1" step="0.01" value="0.5" />
+            </div>
+
+            <!-- Param 2 -->
+            <div class="param-item" id="efxParam2Container">
+              <div class="param-header">
+                <label id="efxParam2Label" for="channelEfxP2">Paraméter 2</label>
+                <span id="efxParam2Val" class="param-val">0</span>
+              </div>
+              <input type="range" id="channelEfxP2" min="0" max="1" step="0.01" value="0.5" />
+            </div>
+
+            <!-- Strudel Kód Előnézet erre a sávra -->
+            <div class="track-code-box">
+              <span class="code-title">Strudel kód ehhez a sávhoz:</span>
+              <code id="channelStrudelSnippet">s("bd")</code>
+            </div>
+          </div>
         </div>
       </section>
     </div>
 
-    <!-- 3. Strudel Connection Box -->
-    <div class="strudel-box">
-      <div class="strudel-header">
-        <div>
-          <span style="font-weight: 700; color: #38bdf8; font-size: 0.95rem;">⚡ Strudel Élő Csatlakozás (https://strudel.cc)</span>
-          <div style="font-size: 0.8rem; color: var(--muted); margin-top: 2px;">Másold be a kódot a strudel.cc lapra, nyomj Ctrl+Enter-t, és a Strudel fog megszólalni a háttérben!</div>
-        </div>
-        <div style="display: flex; gap: 8px;">
-          <button id="copyStrudelBtn" type="button" style="background: #0284c7; color: #fff; font-size: 0.82rem; padding: 6px 14px;">📋 Strudel kód másolása</button>
-          <button id="openStrudelBtn" type="button" style="background: #232834; font-size: 0.82rem; padding: 6px 14px;">🌐 Strudel.cc megnyitása</button>
+    <!-- 3. Alsó rész: Mixer Konzol (Panoráma jobbra-balra, Hangerő le-fel fader, Mute/Solo alul) -->
+    <section class="panel-card mixer-panel" id="mixerPanel">
+      <div class="panel-header">
+        <div class="panel-title-group">
+          <h3>🎚️ Dobgép Mixer Konzol</h3>
+          <span class="mixer-hint">Kattints a sáv nevére az Inspector megnyitásához · Pan: ◄ L | R ► · Hangerő: ▲ Fel | Le ▼ · M / S alul</span>
         </div>
       </div>
-      <pre id="strudelCodeDisplay" style="margin: 10px 0 0; background: #111318; padding: 12px 14px; border-radius: 6px; font-size: 0.88rem; color: #a5f3fc; border: 1px solid var(--border); overflow-x: auto;"><code>const kb = await midikeys('loopMIDI Port');
-kb().bank('RolandTR808')</code></pre>
-      <div id="copySuccessMsg" style="display: none; color: #22c55e; font-size: 0.84rem; margin-top: 6px; font-weight: 600;">✓ Strudel kód a vágólapra másolva! Illeszd be a strudel.cc oldalon és nyomj Ctrl+Entert!</div>
-    </div>
 
-    <div class="help">
-      <strong>Használat:</strong>
-      <strong>Internal</strong> módban a beállított BPM alapján fut a szekvenszer (és kifelé is küld MIDI jelet a kiválasztott kimenetre).
-      <strong>External</strong> módban a kiválasztott <code>MIDI Sync bemenet</code> portról érkező MIDI Clock (<code>0xF8</code>, 24 PPQN) és Start/Stop üzenetek vezérlik a léptetést.
-    </div>
+      <div class="mixer-channels-container" id="mixerChannels">
+        <!-- Dinamikusan rajzolódik ki az adott dobgép sávjaihoz -->
+      </div>
+    </section>
+
+    <!-- 4. Lábléc: Strudel Élő Csatlakozás Drawer -->
+    <footer class="strudel-footer">
+      <div class="strudel-status-line">
+        <span class="strudel-label">⚡ Strudel.cc élő szinkronizáció:</span>
+        <code id="strudelMiniSnippet">const kb = await midikeys('loopMIDI Port'); kb().bank('RolandTR808')</code>
+      </div>
+      <div class="strudel-btn-group">
+        <button type="button" id="copyStrudelBtn" class="btn-cyan">📋 Kód másolása</button>
+        <button type="button" id="openStrudelBtn" class="btn-dark">🌐 Strudel.cc megnyitása</button>
+      </div>
+      <div id="copySuccessMsg" class="copy-alert">✓ Strudel kód a vágólapon! Illeszd be a strudel.cc oldalon és nyomj Ctrl+Enter-t!</div>
+    </footer>
   </div>
 
   <script type="module" src="js/app.js"></script>
