@@ -1,4 +1,4 @@
-import { TRACKS, STEPS, INTENSITY_LABELS } from './constants.js';
+import { STEPS, INTENSITY_LABELS } from './constants.js';
 
 export class SequencerUI {
   constructor({
@@ -90,16 +90,46 @@ export class SequencerUI {
     }
   }
 
-  updateStrudelSnippet(portName = "loopMIDI Port", profileKey = "tr808") {
+  populateDrumMachines(profiles, selectedKey = "tr808") {
+    this.drumMachineSelectEl.innerHTML = "";
+    const categories = {};
+
+    Object.keys(profiles).forEach((key) => {
+      const p = profiles[key];
+      const cat = p.category || "Egyéb dobgépek";
+      if (!categories[cat]) categories[cat] = [];
+      categories[cat].push({ key, ...p });
+    });
+
+    Object.keys(categories).forEach((cat) => {
+      const group = document.createElement("optgroup");
+      group.label = cat;
+
+      categories[cat].forEach((m) => {
+        const opt = document.createElement("option");
+        opt.value = m.key;
+        opt.textContent = m.name;
+        if (m.key === selectedKey) {
+          opt.selected = true;
+        }
+        group.appendChild(opt);
+      });
+
+      this.drumMachineSelectEl.appendChild(group);
+    });
+  }
+
+  updateStrudelSnippet(portName = "loopMIDI Port", profile = null) {
     if (!this.strudelCodeDisplayEl) return;
     const cleanPort = portName || "loopMIDI Port";
-    let bankName = "RolandTR808";
-    if (profileKey === "tr909") bankName = "RolandTR909";
-    if (profileKey === "linndrum") bankName = "LinnDrum";
 
-    let code = `const kb = await midikeys('${cleanPort}');\nkb().bank('${bankName}')`;
-    if (profileKey === "gm") {
-      code = `const kb = await midikeys('${cleanPort}');\nkb().s('sawtooth')`;
+    let code = `const kb = await midikeys('${cleanPort}');\nkb().bank('RolandTR808')`;
+    if (profile) {
+      if (profile.bank === "GeneralMIDI" || profile.key === "gm") {
+        code = `const kb = await midikeys('${cleanPort}');\nkb().s('sawtooth')`;
+      } else {
+        code = `const kb = await midikeys('${cleanPort}');\nkb().bank('${profile.bank}')`;
+      }
     }
 
     this.strudelCodeDisplayEl.textContent = code;
@@ -109,14 +139,14 @@ export class SequencerUI {
     return this.synthToggleEl ? this.synthToggleEl.checked : true;
   }
 
-  renderGrid(pattern, activeNotes) {
+  renderGrid(pattern, tracks) {
     this.gridEl.innerHTML = "";
 
     const header = document.createElement("div");
     header.className = "step-header";
 
     const spacer = document.createElement("div");
-    spacer.textContent = "Sáv / MIDI Note";
+    spacer.textContent = `Sávok (${tracks.length}) / Note`;
     spacer.style.fontSize = "0.78rem";
     spacer.style.color = "var(--muted)";
     header.appendChild(spacer);
@@ -129,7 +159,7 @@ export class SequencerUI {
     }
     this.gridEl.appendChild(header);
 
-    TRACKS.forEach((track, tIdx) => {
+    tracks.forEach((track, tIdx) => {
       const row = document.createElement("div");
       row.className = "track-row";
 
@@ -142,7 +172,7 @@ export class SequencerUI {
 
       const noteInfo = document.createElement("div");
       noteInfo.className = "track-note";
-      noteInfo.textContent = `Note: ${activeNotes[track.id]}`;
+      noteInfo.textContent = `Note: ${track.note}`;
 
       meta.appendChild(name);
       meta.appendChild(noteInfo);
@@ -151,7 +181,7 @@ export class SequencerUI {
       for (let s = 0; s < STEPS; s++) {
         const btn = document.createElement("button");
         btn.type = "button";
-        const level = pattern[tIdx][s];
+        const level = pattern[tIdx] ? pattern[tIdx][s] : 0;
 
         btn.className = "step-btn";
         btn.setAttribute("aria-label", `${track.label} - ${s + 1}. lépés`);

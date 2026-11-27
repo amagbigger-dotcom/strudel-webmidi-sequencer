@@ -181,6 +181,8 @@ input:disabled {
   border-radius: 12px;
   border: 1px solid var(--border);
   overflow-x: auto;
+  max-height: 72vh;
+  overflow-y: auto;
 }
 
 .step-header,

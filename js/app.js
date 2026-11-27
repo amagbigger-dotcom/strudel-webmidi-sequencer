@@ -1,4 +1,4 @@
-import { TRACKS, DRUM_PROFILES, INTENSITY_VELOCITIES } from './constants.js';
+import { DRUM_PROFILES, INTENSITY_VELOCITIES } from './constants.js';
 import { MidiService } from './midi.js';
 import { Sequencer } from './sequencer.js';
 import { SequencerUI } from './ui.js';
@@ -9,16 +9,16 @@ let midi = null;
 let sequencer = null;
 let synth = null;
 
-function getActiveNotes() {
-  const profileKey = ui.getProfileKey();
-  const profile = DRUM_PROFILES[profileKey] || DRUM_PROFILES.gm;
-  return profile.notes;
+function getCurrentProfile() {
+  const profileKey = ui ? ui.getProfileKey() : "tr808";
+  return DRUM_PROFILES[profileKey] || DRUM_PROFILES.tr808;
 }
 
 function updateStatusDisplay() {
   const mode = sequencer.syncMode;
   const outName = midi.selectedOutput ? midi.selectedOutput.name : "nincs kimenet";
   const inName = midi.selectedInput ? midi.selectedInput.name : "nincs bemenet";
+  const profile = getCurrentProfile();
 
   if (mode === "internal") {
     ui.setStatus(`Sync: <strong>Internal (${sequencer.bpm} BPM)</strong><br>Kimenet: ${outName}`);
@@ -27,24 +27,24 @@ function updateStatusDisplay() {
     ui.setStatus(`Sync: <strong>External MIDI Clock</strong> (${bpmInfo})<br>Bemenet: ${inName} → Kimenet: ${outName}`);
   }
 
-  ui.updateStrudelSnippet(outName, ui.getProfileKey());
+  ui.updateStrudelSnippet(outName, profile);
 }
 
 function onStepTrigger(stepIndex, stepDurationMs) {
-  const notes = getActiveNotes();
   const channel = ui.getChannel();
   const synthEnabled = ui.isSynthEnabled();
   const profileKey = ui.getProfileKey();
+  const tracks = sequencer.tracks;
 
-  TRACKS.forEach((track, tIdx) => {
-    const level = sequencer.pattern[tIdx][stepIndex];
+  tracks.forEach((track, tIdx) => {
+    const level = sequencer.pattern[tIdx] ? sequencer.pattern[tIdx][stepIndex] : 0;
     if (level > 0) {
       const velocity = INTENSITY_VELOCITIES[level];
 
-      // 1. MIDI kimenet (loopMIDI / Strudel / külső eszköz)
-      midi.sendNote(notes[track.id], velocity, channel, Math.min(120, stepDurationMs * 0.7));
+      // 1. WebMIDI kimenet (loopMIDI / Strudel / Hardver)
+      midi.sendNote(track.note, velocity, channel, Math.min(120, stepDurationMs * 0.7));
 
-      // 2. Beépített Web Audio szintetizátor (a kiválasztott dobgép karakterisztikájával)
+      // 2. Beépített szintetizátor hang
       if (synthEnabled && synth) {
         synth.trigger(track.id, velocity, profileKey);
       }
@@ -125,11 +125,11 @@ async function init() {
     },
     onClear: () => {
       sequencer.clear();
-      ui.renderGrid(sequencer.pattern, getActiveNotes());
+      ui.renderGrid(sequencer.pattern, sequencer.tracks);
     },
     onPreset: () => {
       sequencer.loadDefaultPreset();
-      ui.renderGrid(sequencer.pattern, getActiveNotes());
+      ui.renderGrid(sequencer.pattern, sequencer.tracks);
     },
     onSyncChange: (e) => {
       const mode = e.target.value;
@@ -153,10 +153,13 @@ async function init() {
     onProfileChange: (e) => {
       const profileKey = e.target.value;
       const profile = DRUM_PROFILES[profileKey];
-      if (profile && typeof profile.defaultChannel === "number") {
-        ui.setChannel(profile.defaultChannel);
+      if (profile) {
+        if (typeof profile.defaultChannel === "number") {
+          ui.setChannel(profile.defaultChannel);
+        }
+        sequencer.setTracks(profile.tracks);
+        ui.renderGrid(sequencer.pattern, sequencer.tracks);
       }
-      ui.renderGrid(sequencer.pattern, getActiveNotes());
       updateStatusDisplay();
 
       // Azonnali kick-előnézet az új dobgép hangjából
@@ -169,10 +172,16 @@ async function init() {
     }
   });
 
+  // Dobgépek listájának betöltése a csoportosított <optgroup> struktúrával
+  ui.populateDrumMachines(DRUM_PROFILES, "tr808");
+
+  const initialProfile = DRUM_PROFILES.tr808;
+  sequencer.setTracks(initialProfile.tracks);
   sequencer.loadDefaultPreset();
-  ui.renderGrid(sequencer.pattern, getActiveNotes());
+
+  ui.renderGrid(sequencer.pattern, sequencer.tracks);
   ui.updateSyncMode(sequencer.syncMode === "external");
-  ui.updateStrudelSnippet("loopMIDI Port", ui.getProfileKey());
+  updateStatusDisplay();
 
   try {
     await midi.init();
