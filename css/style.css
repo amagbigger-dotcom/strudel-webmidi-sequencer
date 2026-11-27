@@ -1582,3 +1582,289 @@ input[type="range"] {
   color: #4ade80;
   font-weight: 600;
 }
+
+/* ==========================================================================
+   5. SZINTETIZÁTOR SÁVOK, VEZÉRLŐK ÉS ARPEGGIATOR STÍLUSOK
+   ========================================================================== */
+
+/* 1. Mixer Szinti Csatornasávok */
+.channel-strip.synth-strip {
+  position: relative;
+  transition: all 0.2s ease;
+}
+
+.channel-strip.synth-1 {
+  border-color: rgba(6, 182, 212, 0.4);
+  background: rgba(6, 182, 212, 0.04);
+}
+.channel-strip.synth-1:hover {
+  background: rgba(6, 182, 212, 0.08);
+}
+.channel-strip.synth-1.selected {
+  border-color: #06b6d4;
+  box-shadow: 0 0 12px rgba(6, 182, 212, 0.4);
+  background: rgba(6, 182, 212, 0.12);
+}
+.channel-strip.synth-1 .ch-title {
+  color: #06b6d4;
+}
+.channel-strip.synth-1 .fader-cap-line {
+  background: #06b6d4;
+  box-shadow: 0 0 6px #06b6d4;
+}
+
+.channel-strip.synth-2 {
+  border-color: rgba(168, 85, 247, 0.4);
+  background: rgba(168, 85, 247, 0.04);
+}
+.channel-strip.synth-2:hover {
+  background: rgba(168, 85, 247, 0.08);
+}
+.channel-strip.synth-2.selected {
+  border-color: #a855f7;
+  box-shadow: 0 0 12px rgba(168, 85, 247, 0.4);
+  background: rgba(168, 85, 247, 0.12);
+}
+.channel-strip.synth-2 .ch-title {
+  color: #c084fc;
+}
+.channel-strip.synth-2 .fader-cap-line {
+  background: #a855f7;
+  box-shadow: 0 0 6px #a855f7;
+}
+
+.channel-strip.synth-3 {
+  border-color: rgba(245, 158, 11, 0.4);
+  background: rgba(245, 158, 11, 0.04);
+}
+.channel-strip.synth-3:hover {
+  background: rgba(245, 158, 11, 0.08);
+}
+.channel-strip.synth-3.selected {
+  border-color: #f59e0b;
+  box-shadow: 0 0 12px rgba(245, 158, 11, 0.4);
+  background: rgba(245, 158, 11, 0.12);
+}
+.channel-strip.synth-3 .ch-title {
+  color: #fbbf24;
+}
+.channel-strip.synth-3 .fader-cap-line {
+  background: #f59e0b;
+  box-shadow: 0 0 6px #f59e0b;
+}
+
+.synth-model-tag {
+  font-size: 0.58rem;
+  background: rgba(0, 0, 0, 0.4);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 1px 3px;
+  color: var(--muted);
+  text-align: center;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-top: 1px;
+}
+
+/* 2. Szintetizátor Inspector Kártyák & Szekciók */
+#synthControlsContainer {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.synth-model-card {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.synth-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.synth-card-header label {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #38bdf8;
+  white-space: nowrap;
+}
+
+.synth-model-select {
+  flex: 1;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid #0284c7;
+  border-radius: 4px;
+  padding: 4px 8px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  outline: none;
+}
+
+.synth-model-desc {
+  font-size: 0.72rem;
+  color: var(--muted);
+  font-style: italic;
+  line-height: 1.3;
+}
+
+.synth-section {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.synth-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  padding-bottom: 5px;
+}
+
+.synth-section-title {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.arp-toggle-btn {
+  background: #1e293b;
+  color: var(--muted);
+  border: 1px solid #334155;
+  border-radius: 4px;
+  padding: 3px 10px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.arp-toggle-btn:hover {
+  border-color: #06b6d4;
+  color: var(--text);
+}
+
+.arp-toggle-btn.active {
+  background: #0891b2;
+  color: #fff;
+  border-color: #22d3ee;
+  box-shadow: 0 0 10px rgba(6, 182, 212, 0.5);
+}
+
+.styled-select {
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 3px 6px;
+  font-size: 0.75rem;
+  outline: none;
+}
+
+.styled-select:focus {
+  border-color: var(--accent);
+}
+
+/* ADSR Burkológörbe Rács */
+.adsr-container {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: rgba(0, 0, 0, 0.25);
+  padding: 6px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.04);
+}
+
+.adsr-title {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.adsr-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.adsr-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.adsr-item label {
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: #38bdf8;
+}
+
+.adsr-item span {
+  font-size: 0.62rem;
+  color: var(--muted);
+}
+
+.adsr-item input[type="range"] {
+  width: 100%;
+}
+
+/* 3. Melodikus Hangmagasság / Hangjegy (Pitch / Note) Sáv a Szekvenszerben */
+.step-fader-slot.pitch {
+  background: rgba(168, 85, 247, 0.1);
+  border: 1px solid rgba(168, 85, 247, 0.35);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  position: relative;
+  cursor: ns-resize;
+  border-radius: 3px;
+  height: 52px;
+  overflow: hidden;
+  user-select: none;
+}
+
+.step-fader-slot.pitch:hover {
+  border-color: #c084fc;
+  box-shadow: 0 0 6px rgba(168, 85, 247, 0.4);
+}
+
+.step-fader-slot.pitch .pitch-fill {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: linear-gradient(to top, rgba(168, 85, 247, 0.6), rgba(192, 132, 252, 0.3));
+  pointer-events: none;
+  transition: height 0.05s ease-out;
+}
+
+.step-fader-slot.pitch .pitch-val {
+  position: relative;
+  z-index: 2;
+  font-size: 0.75rem;
+  font-weight: 800;
+  color: #f3e8ff;
+  text-shadow: 0 1px 3px #000;
+  margin-bottom: 4px;
+}
+
+.step-fader-slot.pitch.out-of-loop {
+  opacity: 0.35;
+}

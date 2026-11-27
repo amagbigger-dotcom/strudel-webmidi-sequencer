@@ -43,14 +43,31 @@ function onStepTrigger(stepEvents, globalStep, stepDurationMs) {
         const offsetMs = ev.offsetMs || 0;
         const triggerDelayMs = Math.max(0, BASE_LOOKAHEAD_MS + offsetMs);
 
-        // 1. WebMIDI kimenet (0-127 MIDI Velocity küldése)
-        setTimeout(() => {
-          midi.sendNote(ev.track.note, ev.velocity, channel, Math.min(120, stepDurationMs * 0.7));
-        }, triggerDelayMs);
+        if (ev.track.type === "synth") {
+          // Szintetizátor csatorna (synth1, synth2, synth3)
+          const synthNote = ev.note || ev.track.defaultNote || 60;
+          const synthChannel = ev.track.midiChannel || 1;
 
-        // 2. Beépített szintetizátor hang (Mixer sávon és Master Buson át)
-        if (synthEnabled && synth) {
-          synth.trigger(ev.track.id, ev.velocity, profileKey, ev.voiceParams, triggerDelayMs / 1000);
+          // 1. WebMIDI kimenet synth MIDI csatornán
+          setTimeout(() => {
+            midi.sendNote(synthNote, ev.velocity, synthChannel, Math.min(300, stepDurationMs * 0.85));
+          }, triggerDelayMs);
+
+          // 2. Beépített szintetizátor hang (Arpeggiatorral, Filterrel, EQ-val és EFX-szel)
+          if (synthEnabled && synth) {
+            synth.triggerSynth(ev.track.id, synthNote, ev.velocity, ev.voiceParams, triggerDelayMs / 1000, stepDurationMs);
+          }
+        } else {
+          // Dob csatorna
+          // 1. WebMIDI kimenet (0-127 MIDI Velocity küldése)
+          setTimeout(() => {
+            midi.sendNote(ev.track.note, ev.velocity, channel, Math.min(120, stepDurationMs * 0.7));
+          }, triggerDelayMs);
+
+          // 2. Beépített dobhang szintetizátor (Mixer sávon és Master Buson át)
+          if (synthEnabled && synth) {
+            synth.trigger(ev.track.id, ev.velocity, profileKey, ev.voiceParams, triggerDelayMs / 1000);
+          }
         }
       }
     });
@@ -140,6 +157,28 @@ async function init() {
     },
     onStepMicrotimingChange: (trackIdx, stepIdx, newNudge) => {
       sequencer.setStepMicrotiming(trackIdx, stepIdx, newNudge);
+    },
+    onStepPitchChange: (trackIdx, stepIdx, newPitch) => {
+      sequencer.setStepPitch(trackIdx, stepIdx, newPitch);
+    },
+    onSynthModelChange: (trackId, modelKey) => {
+      if (synth) synth.setSynthModel(trackId, modelKey);
+    },
+    onSynthParamChange: (trackId, paramKey, val) => {
+      if (synth) synth.setSynthParam(trackId, paramKey, val);
+    },
+    onArpParamChange: (trackId, paramKey, val) => {
+      if (synth) synth.setArpParam(trackId, paramKey, val);
+    },
+    onFilterParamChange: (trackId, paramKey, val) => {
+      if (synth) synth.setFilterParam(trackId, paramKey, val);
+    },
+    onAuditionSynth: (trackId) => {
+      if (synth && ui.isSynthEnabled() && trackId.startsWith("synth")) {
+        const trackIdx = sequencer.tracks.findIndex((t) => t.id === trackId);
+        const pitch = trackIdx !== -1 ? sequencer.tracks[trackIdx]?.defaultNote || 60 : 60;
+        synth.triggerSynth(trackId, pitch, 105, null, 0, 250);
+      }
     },
     onTrackMacroChange: (trackIdx, paramKey, val) => {
       sequencer.setTrackMacro(trackIdx, paramKey, val);

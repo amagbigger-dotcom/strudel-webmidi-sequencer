@@ -1,4 +1,4 @@
-import { STEPS, TOTAL_STEPS, PAGE_STEPS, NUM_PAGES, LOOP_LENGTHS, TEMPO_SYNC_DIVISIONS, STRUDEL_EFX_CATALOG, STEP_VOICE_PARAMS } from './constants.js';
+import { STEPS, TOTAL_STEPS, PAGE_STEPS, NUM_PAGES, LOOP_LENGTHS, TEMPO_SYNC_DIVISIONS, STRUDEL_EFX_CATALOG, STEP_VOICE_PARAMS, STEP_SYNTH_PARAMS, SYNTH_MODELS, ARP_PATTERNS, ARP_MODES, ARP_RATES, NOTE_NAMES, midiNoteToName } from './constants.js';
 
 export class SequencerUI {
   constructor({
@@ -8,6 +8,12 @@ export class SequencerUI {
     onStepProbabilityChange,
     onStepVoiceParamChange,
     onStepMicrotimingChange,
+    onStepPitchChange,
+    onSynthModelChange,
+    onSynthParamChange,
+    onArpParamChange,
+    onFilterParamChange,
+    onAuditionSynth,
     onTrackMacroChange,
     onTrackLoopRangeChange,
     onTrackDirectionChange,
@@ -84,6 +90,39 @@ export class SequencerUI {
     this.testVoiceBtnEl = document.getElementById("testVoiceBtn");
     this.resetVoiceBtnEl = document.getElementById("resetVoiceBtn");
 
+    // Tab 1: Szintetizátor, Arpeggiator és Filter elemek
+    this.synthControlsContainerEl = document.getElementById("synthControlsContainer");
+    this.synthModelSelectEl = document.getElementById("synthModelSelect");
+    this.synthModelDescEl = document.getElementById("synthModelDesc");
+    this.arpToggleBtnEl = document.getElementById("arpToggleBtn");
+    this.arpRateSelectEl = document.getElementById("arpRateSelect");
+    this.arpModeSelectEl = document.getElementById("arpModeSelect");
+    this.arpPatternSelectEl = document.getElementById("arpPatternSelect");
+    this.arpOctavesEl = document.getElementById("arpOctaves");
+    this.arpOctavesValEl = document.getElementById("arpOctavesVal");
+    this.arpGateEl = document.getElementById("arpGate");
+    this.arpGateValEl = document.getElementById("arpGateVal");
+    this.synthFilterTypeEl = document.getElementById("synthFilterType");
+    this.synthFilterCutoffEl = document.getElementById("synthFilterCutoff");
+    this.synthFilterCutoffValEl = document.getElementById("synthFilterCutoffVal");
+    this.synthFilterResEl = document.getElementById("synthFilterRes");
+    this.synthFilterResValEl = document.getElementById("synthFilterResVal");
+    this.synthFilterEnvModEl = document.getElementById("synthFilterEnvMod");
+    this.synthFilterEnvModValEl = document.getElementById("synthFilterEnvModVal");
+    this.synthFilterDriveEl = document.getElementById("synthFilterDrive");
+    this.synthFilterDriveValEl = document.getElementById("synthFilterDriveVal");
+    this.synthFilterAttackEl = document.getElementById("synthFilterAttack");
+    this.synthFilterAttackValEl = document.getElementById("synthFilterAttackVal");
+    this.synthFilterDecayEl = document.getElementById("synthFilterDecay");
+    this.synthFilterDecayValEl = document.getElementById("synthFilterDecayVal");
+    this.synthFilterSustainEl = document.getElementById("synthFilterSustain");
+    this.synthFilterSustainValEl = document.getElementById("synthFilterSustainVal");
+    this.synthFilterReleaseEl = document.getElementById("synthFilterRelease");
+    this.synthFilterReleaseValEl = document.getElementById("synthFilterReleaseVal");
+    this.synthEngineControlsEl = document.getElementById("synthEngineControls");
+    this.synthAuditionBtnEl = document.getElementById("synthAuditionBtn");
+    this.synthResetBtnEl = document.getElementById("synthResetBtn");
+
     // Tab 2: EQ elemek
     this.eqLowGainEl = document.getElementById("eqLowGain");
     this.eqLowGainValEl = document.getElementById("eqLowGainVal");
@@ -147,6 +186,12 @@ export class SequencerUI {
     this.onStepProbabilityChange = onStepProbabilityChange;
     this.onStepVoiceParamChange = onStepVoiceParamChange;
     this.onStepMicrotimingChange = onStepMicrotimingChange;
+    this.onStepPitchChange = onStepPitchChange;
+    this.onSynthModelChange = onSynthModelChange;
+    this.onSynthParamChange = onSynthParamChange;
+    this.onArpParamChange = onArpParamChange;
+    this.onFilterParamChange = onFilterParamChange;
+    this.onAuditionSynth = onAuditionSynth;
     this.onTrackMacroChange = onTrackMacroChange;
     this.onTrackLoopRangeChange = onTrackLoopRangeChange;
     this.onTrackDirectionChange = onTrackDirectionChange;
@@ -179,6 +224,7 @@ export class SequencerUI {
 
     this.initInspectorTabs();
     this.initInspectorVoiceControls();
+    this.initInspectorSynthControls();
     this.initInspectorEqControls();
     this.initInspectorEfxControls();
     this.initStrudelFooter();
@@ -423,6 +469,310 @@ export class SequencerUI {
       item.slider.value = val;
       item.valEl.textContent = val === 100 ? "100% (Alap)" : (val === 200 ? "200% (Max)" : (val === 0 ? "0% (Min)" : `${val}%`));
     });
+  }
+
+  // --- Tab 1: Szintetizátor, Arpeggiator és Filter Vezérlők ---
+  initInspectorSynthControls() {
+    // 1. Hangmotor / Modell váltás
+    if (this.synthModelSelectEl) {
+      this.synthModelSelectEl.addEventListener("change", (e) => {
+        const modelKey = e.target.value;
+        if (this.onSynthModelChange && this.selectedTrackId) {
+          this.onSynthModelChange(this.selectedTrackId, modelKey);
+        }
+        if (this.synth) {
+          this.synth.setSynthModel(this.selectedTrackId, modelKey);
+        }
+        if (this.synthModelDescEl && SYNTH_MODELS[modelKey]) {
+          this.synthModelDescEl.textContent = SYNTH_MODELS[modelKey].desc;
+        }
+        this.renderMixer(this.tracks, this.synth);
+        this.loadSynthParamsToInspector(this.selectedTrackId);
+      });
+    }
+
+    // 2. Arpeggiator kapcsoló és paraméterek
+    if (this.arpToggleBtnEl) {
+      this.arpToggleBtnEl.addEventListener("click", () => {
+        if (!this.synth || !this.selectedTrackId) return;
+        const settings = this.synth.getSynthSettings(this.selectedTrackId);
+        const newActive = !settings.arpeggiator.enabled;
+        this.arpToggleBtnEl.classList.toggle("active", newActive);
+        this.arpToggleBtnEl.textContent = newActive ? "⚡ Arpeggiator: BE" : "⚡ Arpeggiator: KI";
+        if (this.synth) this.synth.setArpParam(this.selectedTrackId, "enabled", newActive);
+        if (this.onArpParamChange) this.onArpParamChange(this.selectedTrackId, "enabled", newActive);
+      });
+    }
+
+    if (this.arpRateSelectEl) {
+      this.arpRateSelectEl.addEventListener("change", (e) => {
+        const val = e.target.value;
+        if (this.synth && this.selectedTrackId) this.synth.setArpParam(this.selectedTrackId, "rate", val);
+        if (this.onArpParamChange) this.onArpParamChange(this.selectedTrackId, "rate", val);
+      });
+    }
+
+    if (this.arpModeSelectEl) {
+      this.arpModeSelectEl.addEventListener("change", (e) => {
+        const val = e.target.value;
+        if (this.synth && this.selectedTrackId) this.synth.setArpParam(this.selectedTrackId, "mode", val);
+        if (this.onArpParamChange) this.onArpParamChange(this.selectedTrackId, "mode", val);
+      });
+    }
+
+    if (this.arpPatternSelectEl) {
+      this.arpPatternSelectEl.addEventListener("change", (e) => {
+        const val = e.target.value;
+        if (this.synth && this.selectedTrackId) this.synth.setArpParam(this.selectedTrackId, "pattern", val);
+        if (this.onArpParamChange) this.onArpParamChange(this.selectedTrackId, "pattern", val);
+      });
+    }
+
+    if (this.arpOctavesEl) {
+      this.arpOctavesEl.addEventListener("input", (e) => {
+        const val = Number(e.target.value);
+        if (this.arpOctavesValEl) this.arpOctavesValEl.textContent = `${val} Oktáv`;
+        if (this.synth && this.selectedTrackId) this.synth.setArpParam(this.selectedTrackId, "octaves", val);
+        if (this.onArpParamChange) this.onArpParamChange(this.selectedTrackId, "octaves", val);
+      });
+    }
+
+    if (this.arpGateEl) {
+      this.arpGateEl.addEventListener("input", (e) => {
+        const val = Number(e.target.value);
+        if (this.arpGateValEl) this.arpGateValEl.textContent = `${val}%`;
+        if (this.synth && this.selectedTrackId) this.synth.setArpParam(this.selectedTrackId, "gate", val / 100);
+        if (this.onArpParamChange) this.onArpParamChange(this.selectedTrackId, "gate", val / 100);
+      });
+    }
+
+    // 3. Lánc végi Filter vezérlők
+    if (this.synthFilterTypeEl) {
+      this.synthFilterTypeEl.addEventListener("change", (e) => {
+        const val = e.target.value;
+        if (this.synth && this.selectedTrackId) this.synth.setFilterParam(this.selectedTrackId, "type", val);
+        if (this.onFilterParamChange) this.onFilterParamChange(this.selectedTrackId, "type", val);
+      });
+    }
+
+    if (this.synthFilterCutoffEl) {
+      this.synthFilterCutoffEl.addEventListener("input", (e) => {
+        const val = Number(e.target.value);
+        if (this.synthFilterCutoffValEl) {
+          this.synthFilterCutoffValEl.textContent = val >= 1000 ? `${(val / 1000).toFixed(1)} kHz` : `${Math.round(val)} Hz`;
+        }
+        if (this.synth && this.selectedTrackId) this.synth.setFilterParam(this.selectedTrackId, "cutoff", val);
+        if (this.onFilterParamChange) this.onFilterParamChange(this.selectedTrackId, "cutoff", val);
+      });
+    }
+
+    if (this.synthFilterResEl) {
+      this.synthFilterResEl.addEventListener("input", (e) => {
+        const val = Number(e.target.value);
+        if (this.synthFilterResValEl) this.synthFilterResValEl.textContent = val.toFixed(1);
+        if (this.synth && this.selectedTrackId) this.synth.setFilterParam(this.selectedTrackId, "resonance", val);
+        if (this.onFilterParamChange) this.onFilterParamChange(this.selectedTrackId, "resonance", val);
+      });
+    }
+
+    if (this.synthFilterEnvModEl) {
+      this.synthFilterEnvModEl.addEventListener("input", (e) => {
+        const val = Number(e.target.value);
+        if (this.synthFilterEnvModValEl) this.synthFilterEnvModValEl.textContent = `${val}%`;
+        if (this.synth && this.selectedTrackId) this.synth.setFilterParam(this.selectedTrackId, "envMod", val / 100);
+        if (this.onFilterParamChange) this.onFilterParamChange(this.selectedTrackId, "envMod", val / 100);
+      });
+    }
+
+    if (this.synthFilterDriveEl) {
+      this.synthFilterDriveEl.addEventListener("input", (e) => {
+        const val = Number(e.target.value);
+        if (this.synthFilterDriveValEl) this.synthFilterDriveValEl.textContent = `${val}%`;
+        if (this.synth && this.selectedTrackId) this.synth.setFilterParam(this.selectedTrackId, "drive", val / 100);
+        if (this.onFilterParamChange) this.onFilterParamChange(this.selectedTrackId, "drive", val / 100);
+      });
+    }
+
+    if (this.synthFilterAttackEl) {
+      this.synthFilterAttackEl.addEventListener("input", (e) => {
+        const val = Number(e.target.value);
+        if (this.synthFilterAttackValEl) this.synthFilterAttackValEl.textContent = `${Math.round(val * 1000)} ms`;
+        if (this.synth && this.selectedTrackId) this.synth.setFilterParam(this.selectedTrackId, "attack", val);
+        if (this.onFilterParamChange) this.onFilterParamChange(this.selectedTrackId, "attack", val);
+      });
+    }
+
+    if (this.synthFilterDecayEl) {
+      this.synthFilterDecayEl.addEventListener("input", (e) => {
+        const val = Number(e.target.value);
+        if (this.synthFilterDecayValEl) this.synthFilterDecayValEl.textContent = `${val.toFixed(2)} s`;
+        if (this.synth && this.selectedTrackId) this.synth.setFilterParam(this.selectedTrackId, "decay", val);
+        if (this.onFilterParamChange) this.onFilterParamChange(this.selectedTrackId, "decay", val);
+      });
+    }
+
+    if (this.synthFilterSustainEl) {
+      this.synthFilterSustainEl.addEventListener("input", (e) => {
+        const val = Number(e.target.value);
+        if (this.synthFilterSustainValEl) this.synthFilterSustainValEl.textContent = `${Math.round(val * 100)}%`;
+        if (this.synth && this.selectedTrackId) this.synth.setFilterParam(this.selectedTrackId, "sustain", val);
+        if (this.onFilterParamChange) this.onFilterParamChange(this.selectedTrackId, "sustain", val);
+      });
+    }
+
+    if (this.synthFilterReleaseEl) {
+      this.synthFilterReleaseEl.addEventListener("input", (e) => {
+        const val = Number(e.target.value);
+        if (this.synthFilterReleaseValEl) this.synthFilterReleaseValEl.textContent = `${val.toFixed(2)} s`;
+        if (this.synth && this.selectedTrackId) this.synth.setFilterParam(this.selectedTrackId, "release", val);
+        if (this.onFilterParamChange) this.onFilterParamChange(this.selectedTrackId, "release", val);
+      });
+    }
+
+    // 4. Audition & Reset gombok
+    if (this.synthAuditionBtnEl) {
+      this.synthAuditionBtnEl.addEventListener("click", () => {
+        if (this.onAuditionSynth && this.selectedTrackId) {
+          this.onAuditionSynth(this.selectedTrackId);
+        }
+      });
+    }
+
+    if (this.synthResetBtnEl) {
+      this.synthResetBtnEl.addEventListener("click", () => {
+        if (!this.synth || !this.selectedTrackId) return;
+        const settings = this.synth.getSynthSettings(this.selectedTrackId);
+        if (!settings) return;
+        this.synth.setSynthModel(this.selectedTrackId, settings.modelKey);
+        this.loadSynthParamsToInspector(this.selectedTrackId);
+      });
+    }
+  }
+
+  renderEngineSpecificControls(trackId, settings) {
+    if (!this.synthEngineControlsEl) return;
+    this.synthEngineControlsEl.innerHTML = "";
+    const modelKey = settings.modelKey;
+    const p = settings.synthParams || {};
+
+    const addEngineSlider = (label, paramKey, min, max, step, curVal, formatFn) => {
+      const item = document.createElement("div");
+      item.className = "param-item";
+
+      const header = document.createElement("div");
+      header.className = "param-header";
+      header.innerHTML = `<label>${label}</label><span class="param-val">${formatFn(curVal)}</span>`;
+      item.appendChild(header);
+
+      const valEl = header.querySelector(".param-val");
+
+      const slider = document.createElement("input");
+      slider.type = "range";
+      slider.min = String(min);
+      slider.max = String(max);
+      slider.step = String(step);
+      slider.value = String(curVal);
+
+      slider.addEventListener("input", (e) => {
+        const val = Number(e.target.value);
+        valEl.textContent = formatFn(val);
+        if (this.synth) this.synth.setSynthParam(trackId, paramKey, val);
+        if (this.onSynthParamChange) this.onSynthParamChange(trackId, paramKey, val);
+      });
+
+      item.appendChild(slider);
+      this.synthEngineControlsEl.appendChild(item);
+    };
+
+    if (modelKey === "acid303") {
+      addEngineSlider("Csúsztatás (Glide)", "defaultGlide", 0, 0.2, 0.01, p.defaultGlide ?? 0.05, (v) => `${Math.round(v * 1000)} ms`);
+      addEngineSlider("Hangsúly (Accent)", "defaultAccent", 0, 1.0, 0.05, p.defaultAccent ?? 0.5, (v) => `${Math.round(v * 100)}%`);
+    } else if (modelKey === "juno") {
+      addEngineSlider("Lebegés (Detune)", "defaultDetune", 0, 25, 1, p.defaultDetune ?? 8, (v) => `${v} cent`);
+      addEngineSlider("Mély Sub-Oszcillátor", "defaultSubOsc", 0, 1.0, 0.05, p.defaultSubOsc ?? 0.4, (v) => `${Math.round(v * 100)}%`);
+      addEngineSlider("Juno Kórus (Chorus)", "defaultChorus", 0, 1, 1, p.defaultChorus ?? 1, (v) => v ? "Bekapcsolva" : "Kikapcsolva");
+    } else if (modelKey === "dx7") {
+      addEngineSlider("FM Harmonikus Arány (Ratio)", "defaultFmRatio", 0.5, 8.0, 0.25, p.defaultFmRatio ?? 2.0, (v) => `${v.toFixed(2)}x`);
+      addEngineSlider("FM Modulációs Mélység (Index)", "defaultFmIndex", 0, 100, 2, p.defaultFmIndex ?? 35, (v) => `${Math.round(v)}`);
+    } else if (modelKey === "chiptune") {
+      addEngineSlider("Pulzusszélesség (Pulse Width)", "defaultPulseWidth", 0.1, 0.9, 0.05, p.defaultPulseWidth ?? 0.25, (v) => `${Math.round(v * 100)}%`);
+      addEngineSlider("Lo-Fi Felbontás (Bitcrush)", "defaultBitcrush", 4, 16, 1, p.defaultBitcrush ?? 8, (v) => `${v} bit`);
+    } else if (modelKey === "pluck") {
+      addEngineSlider("Fizikai Csillapítás (Damping)", "defaultDamping", 0.05, 0.95, 0.05, p.defaultDamping ?? 0.35, (v) => `${Math.round(v * 100)}%`);
+    }
+  }
+
+  loadSynthParamsToInspector(trackId) {
+    if (!this.synth) return;
+    const settings = this.synth.getSynthSettings(trackId);
+    if (!settings) return;
+
+    if (this.synthModelSelectEl) {
+      this.synthModelSelectEl.value = settings.modelKey || "acid303";
+    }
+    if (this.synthModelDescEl && SYNTH_MODELS[settings.modelKey]) {
+      this.synthModelDescEl.textContent = SYNTH_MODELS[settings.modelKey].desc;
+    }
+
+    const arp = settings.arpeggiator || {};
+    if (this.arpToggleBtnEl) {
+      this.arpToggleBtnEl.classList.toggle("active", Boolean(arp.enabled));
+      this.arpToggleBtnEl.textContent = arp.enabled ? "⚡ Arpeggiator: BE" : "⚡ Arpeggiator: KI";
+    }
+    if (this.arpRateSelectEl) this.arpRateSelectEl.value = arp.rate || "1/16";
+    if (this.arpModeSelectEl) this.arpModeSelectEl.value = arp.mode || "up";
+    if (this.arpPatternSelectEl) this.arpPatternSelectEl.value = arp.pattern || "octaves";
+    if (this.arpOctavesEl) {
+      this.arpOctavesEl.value = arp.octaves || 2;
+      if (this.arpOctavesValEl) this.arpOctavesValEl.textContent = `${arp.octaves || 2} Oktáv`;
+    }
+    if (this.arpGateEl) {
+      const gPct = Math.round((arp.gate || 0.75) * 100);
+      this.arpGateEl.value = gPct;
+      if (this.arpGateValEl) this.arpGateValEl.textContent = `${gPct}%`;
+    }
+
+    const flt = settings.filter || {};
+    if (this.synthFilterTypeEl) this.synthFilterTypeEl.value = flt.type || "lowpass";
+    if (this.synthFilterCutoffEl) {
+      this.synthFilterCutoffEl.value = flt.cutoff || 1200;
+      if (this.synthFilterCutoffValEl) {
+        const c = flt.cutoff || 1200;
+        this.synthFilterCutoffValEl.textContent = c >= 1000 ? `${(c / 1000).toFixed(1)} kHz` : `${Math.round(c)} Hz`;
+      }
+    }
+    if (this.synthFilterResEl) {
+      this.synthFilterResEl.value = flt.resonance || 4.0;
+      if (this.synthFilterResValEl) this.synthFilterResValEl.textContent = Number(flt.resonance || 4.0).toFixed(1);
+    }
+    if (this.synthFilterEnvModEl) {
+      const em = Math.round((flt.envMod ?? 0.5) * 100);
+      this.synthFilterEnvModEl.value = em;
+      if (this.synthFilterEnvModValEl) this.synthFilterEnvModValEl.textContent = `${em}%`;
+    }
+    if (this.synthFilterDriveEl) {
+      const dr = Math.round((flt.drive ?? 0.1) * 100);
+      this.synthFilterDriveEl.value = dr;
+      if (this.synthFilterDriveValEl) this.synthFilterDriveValEl.textContent = `${dr}%`;
+    }
+    if (this.synthFilterAttackEl) {
+      this.synthFilterAttackEl.value = flt.attack || 0.01;
+      if (this.synthFilterAttackValEl) this.synthFilterAttackValEl.textContent = `${Math.round((flt.attack || 0.01) * 1000)} ms`;
+    }
+    if (this.synthFilterDecayEl) {
+      this.synthFilterDecayEl.value = flt.decay || 0.35;
+      if (this.synthFilterDecayValEl) this.synthFilterDecayValEl.textContent = `${Number(flt.decay || 0.35).toFixed(2)} s`;
+    }
+    if (this.synthFilterSustainEl) {
+      this.synthFilterSustainEl.value = flt.sustain ?? 0.2;
+      if (this.synthFilterSustainValEl) this.synthFilterSustainValEl.textContent = `${Math.round((flt.sustain ?? 0.2) * 100)}%`;
+    }
+    if (this.synthFilterReleaseEl) {
+      this.synthFilterReleaseEl.value = flt.release || 0.25;
+      if (this.synthFilterReleaseValEl) this.synthFilterReleaseValEl.textContent = `${Number(flt.release || 0.25).toFixed(2)} s`;
+    }
+
+    this.renderEngineSpecificControls(trackId, settings);
   }
 
   // --- Fül 2: 3-Sávos Equalizer vezérlők (Masterre is!) ---
@@ -713,6 +1063,7 @@ export class SequencerUI {
       // 2. Inspector címsor frissítése
       if (this.inspectorTrackLabelEl) {
         this.inspectorTrackLabelEl.textContent = "Master Bus Kimenet";
+        this.inspectorTrackLabelEl.style.color = "#f59e0b";
       }
 
       // 3. Gyorsválasztó gombok deaktiválása
@@ -726,7 +1077,7 @@ export class SequencerUI {
       this.loadEqParamsToInspector("master");
       this.loadEfxParamsToInspector("master");
 
-      // 5. Master esetén elrejtjük a dobhang makró fület és értesítést jelenítünk meg
+      // 5. Master esetén elrejtjük a hang makró / szinti fület és értesítést jelenítünk meg
       if (this.tabBtnVoiceEl) {
         this.tabBtnVoiceEl.style.display = "none";
       }
@@ -735,6 +1086,9 @@ export class SequencerUI {
       }
       if (this.voiceParamsContainerEl) {
         this.voiceParamsContainerEl.style.display = "none";
+      }
+      if (this.synthControlsContainerEl) {
+        this.synthControlsContainerEl.style.display = "none";
       }
 
       // Ha a makró fül volt nyitva, váltsunk át automatikusan az EQ fülre
@@ -750,28 +1104,36 @@ export class SequencerUI {
       return;
     }
 
-    // Dobhang sáv esetén visszahozzuk a dobhang makró fület
+    const trackObj = this.tracks.find((t) => t.id === trackId);
+    const isSynth = trackId.startsWith("synth") || (trackObj && trackObj.type === "synth");
+
+    // Fül és vezérlő konténer láthatóság
     if (this.tabBtnVoiceEl) {
       this.tabBtnVoiceEl.style.display = "";
+      this.tabBtnVoiceEl.textContent = isSynth ? "🎹 Szinti & Filter" : "🎛️ Súlyozó / Makró";
     }
     if (this.masterVoiceNoticeEl) {
       this.masterVoiceNoticeEl.style.display = "none";
     }
     if (this.voiceParamsContainerEl) {
-      this.voiceParamsContainerEl.style.display = "";
+      this.voiceParamsContainerEl.style.display = isSynth ? "none" : "";
+    }
+    if (this.synthControlsContainerEl) {
+      this.synthControlsContainerEl.style.display = isSynth ? "" : "none";
     }
 
-    const trackObj = this.tracks.find((t) => t.id === trackId);
     const label = trackObj ? trackObj.label : trackId;
 
     // 1. Frissítjük a szekvenszer aktív sáv nevét
     if (this.activeTrackTagEl) {
       this.activeTrackTagEl.textContent = label;
+      this.activeTrackTagEl.style.color = (trackObj && trackObj.color) ? trackObj.color : "";
     }
 
     // 2. Frissítjük az Inspector címsorát
     if (this.inspectorTrackLabelEl) {
       this.inspectorTrackLabelEl.textContent = `${label}`;
+      this.inspectorTrackLabelEl.style.color = (trackObj && trackObj.color) ? trackObj.color : "";
     }
 
     // 3. Kiemeljük a gyorsválasztó gombot
@@ -789,11 +1151,15 @@ export class SequencerUI {
     }
 
     // 5. Betöltjük az Inspector mindhárom fülének paramétereit
-    this.loadVoiceParamsToInspector(trackId);
+    if (isSynth) {
+      this.loadSynthParamsToInspector(trackId);
+    } else {
+      this.loadVoiceParamsToInspector(trackId);
+    }
     this.loadEqParamsToInspector(trackId);
     this.loadEfxParamsToInspector(trackId);
 
-    // 6. Újrarajzoljuk a fókuszált 3-soros szekvenszer nézetet erre a sávra!
+    // 6. Újrarajzoljuk a fókuszált szekvenszer nézetet erre a sávra!
     if (this.pattern && this.tracks && this.sequencer) {
       this.renderGrid(this.pattern, this.tracks, this.currentPage, trackId, this.probabilities, this.sequencer);
     }
@@ -851,6 +1217,17 @@ export class SequencerUI {
 
     if (this.activeTrackTagEl && currentTrack) {
       this.activeTrackTagEl.textContent = currentTrack.label;
+      this.activeTrackTagEl.style.color = currentTrack.color || "";
+    }
+
+    if (this.laneFilterBtns) {
+      const isSynth = currentTrack && currentTrack.type === "synth";
+      this.laneFilterBtns.forEach((btn) => {
+        const filter = btn.dataset.filter;
+        if (filter === "all") btn.textContent = isSynth ? "Mind (7 Sáv)" : "Mind (9 Sáv)";
+        if (filter === "main") btn.textContent = isSynth ? "Fő (4 Sáv)" : "Fő (3 Sáv)";
+        if (filter === "plocks") btn.textContent = isSynth ? "P-Locks (3 Szűrő)" : "P-Locks (6 Hangszín)";
+      });
     }
 
     const stepOffset = this.currentPage * PAGE_STEPS;
@@ -978,7 +1355,7 @@ export class SequencerUI {
       const onPointerEnd = (e) => {
         if (!isDragging) return;
         isDragging = false;
-        try { cell.releasePointerCapture(e.pointerId); } catch (_) {}
+        try { cell.releasePointerCapture(e.pointerId); } catch (_) { }
       };
       cell.addEventListener("pointerup", onPointerEnd);
       cell.addEventListener("pointercancel", onPointerEnd);
@@ -1006,6 +1383,98 @@ export class SequencerUI {
       headerRow.appendChild(cell);
     }
     container.appendChild(headerRow);
+
+    // SZINTETIZÁTOR SÁV: 🎹 Melodikus Hangmagasság / Hangjegy (Pitch / Note) sor
+    if (currentTrack.type === "synth") {
+      const pitchRow = document.createElement("div");
+      pitchRow.className = "focused-seq-row";
+
+      const pitchMeta = document.createElement("div");
+      pitchMeta.className = "seq-row-meta";
+      pitchMeta.innerHTML = `
+        <div class="seq-row-title" style="color:${currentTrack.color || '#a855f7'}">🎹 Hangjegy (Pitch)</div>
+        <div class="seq-row-desc">MIDI 24–84 (C1 .. C6)</div>
+      `;
+      pitchRow.appendChild(pitchMeta);
+
+      for (let s = 0; s < PAGE_STEPS; s++) {
+        const stepIdx = stepOffset + s;
+        const curPitch = this.sequencer ? this.sequencer.getStepPitch(trackIdx, stepIdx) : (currentTrack.defaultNote || 60);
+
+        const slot = document.createElement("div");
+        slot.className = "step-fader-slot pitch";
+        slot.dataset.stepIndex = String(stepIdx);
+        if (stepIdx < minLoopS || stepIdx > maxLoopS) slot.classList.add("out-of-loop");
+
+        const fill = document.createElement("div");
+        fill.className = "pitch-fill";
+        const pitchFrac = Math.max(0, Math.min(1, (curPitch - 24) / (84 - 24)));
+        fill.style.height = `${pitchFrac * 100}%`;
+        slot.appendChild(fill);
+
+        const valLabel = document.createElement("div");
+        valLabel.className = "pitch-val";
+        valLabel.textContent = midiNoteToName(curPitch);
+        valLabel.title = `MIDI Note ${curPitch} (${midiNoteToName(curPitch)}) - Húzd fel/le a módosításhoz`;
+        slot.appendChild(valLabel);
+
+        const updatePitchVisual = (newNote) => {
+          const clamped = Math.max(24, Math.min(84, Math.round(Number(newNote))));
+          const frac = (clamped - 24) / (84 - 24);
+          fill.style.height = `${frac * 100}%`;
+          valLabel.textContent = midiNoteToName(clamped);
+          valLabel.title = `MIDI Note ${clamped} (${midiNoteToName(clamped)})`;
+          if (this.sequencer) {
+            this.sequencer.setStepPitch(trackIdx, stepIdx, clamped);
+          }
+          if (this.onStepPitchChange) {
+            this.onStepPitchChange(trackIdx, stepIdx, clamped);
+          }
+        };
+
+        let isDragging = false;
+        const handlePitchPointer = (clientY) => {
+          const rect = slot.getBoundingClientRect();
+          const frac = Math.max(0, Math.min(1, 1 - (clientY - rect.top) / rect.height));
+          const newNote = Math.round(24 + frac * (84 - 24));
+          updatePitchVisual(newNote);
+        };
+
+        slot.addEventListener("pointerdown", (e) => {
+          if (e.button !== 0) return;
+          isDragging = true;
+          slot.setPointerCapture(e.pointerId);
+          handlePitchPointer(e.clientY);
+        });
+
+        slot.addEventListener("pointermove", (e) => {
+          if (!isDragging) return;
+          handlePitchPointer(e.clientY);
+        });
+
+        const onPointerEnd = (e) => {
+          if (!isDragging) return;
+          isDragging = false;
+          try { slot.releasePointerCapture(e.pointerId); } catch (_) { }
+        };
+        slot.addEventListener("pointerup", onPointerEnd);
+        slot.addEventListener("pointercancel", onPointerEnd);
+
+        slot.addEventListener("dblclick", () => {
+          updatePitchVisual(currentTrack.defaultNote || 60);
+        });
+
+        slot.addEventListener("wheel", (e) => {
+          e.preventDefault();
+          const cur = this.sequencer ? this.sequencer.getStepPitch(trackIdx, stepIdx) : 60;
+          const delta = e.deltaY < 0 ? 1 : -1;
+          updatePitchVisual(cur + delta);
+        });
+
+        pitchRow.appendChild(slot);
+      }
+      container.appendChild(pitchRow);
+    }
 
     // 1. SOR: 🥁 Lépés lerakás / Gate (ON / OFF)
     const gateRow = document.createElement("div");
@@ -1131,7 +1600,7 @@ export class SequencerUI {
       const onPointerEnd = (e) => {
         if (!isDragging) return;
         isDragging = false;
-        try { slot.releasePointerCapture(e.pointerId); } catch (_) {}
+        try { slot.releasePointerCapture(e.pointerId); } catch (_) { }
       };
       slot.addEventListener("pointerup", onPointerEnd);
       slot.addEventListener("pointercancel", onPointerEnd);
@@ -1216,7 +1685,7 @@ export class SequencerUI {
       const onPointerEnd = (e) => {
         if (!isDragging) return;
         isDragging = false;
-        try { slot.releasePointerCapture(e.pointerId); } catch (_) {}
+        try { slot.releasePointerCapture(e.pointerId); } catch (_) { }
       };
       slot.addEventListener("pointerup", onPointerEnd);
       slot.addEventListener("pointercancel", onPointerEnd);
@@ -1245,9 +1714,10 @@ export class SequencerUI {
       container.appendChild(probRow);
     }
 
-    // 4..9. SOROK: A 6 dobhang-paraméter lépés-automatizálási (P-Lock) sávjai (0–127 MIDI skála)
+    // 4..9. SOROK: Lépés-automatizálási (P-Lock) sávok (0–127 MIDI skála)
     if (showPlocks) {
-      STEP_VOICE_PARAMS.forEach((paramDef) => {
+      const plockDefs = currentTrack.type === "synth" ? STEP_SYNTH_PARAMS : STEP_VOICE_PARAMS;
+      plockDefs.forEach((paramDef) => {
         const pRow = document.createElement("div");
         pRow.className = "focused-seq-row";
 
@@ -1311,7 +1781,7 @@ export class SequencerUI {
           const onPointerEnd = (e) => {
             if (!isDragging) return;
             isDragging = false;
-            try { slot.releasePointerCapture(e.pointerId); } catch (_) {}
+            try { slot.releasePointerCapture(e.pointerId); } catch (_) { }
           };
           slot.addEventListener("pointerup", onPointerEnd);
           slot.addEventListener("pointercancel", onPointerEnd);
@@ -1345,7 +1815,7 @@ export class SequencerUI {
     if (!this.mixerChannelsEl) return;
     this.mixerChannelsEl.innerHTML = "";
 
-    // 1. Dobhang csatornasávok kirajzolása
+    // 1. Dobhang és Szintetizátor csatornasávok kirajzolása
     tracks.forEach((track) => {
       const ch = synth ? synth.getOrCreateChannel(track.id) : null;
       const strip = document.createElement("div");
@@ -1355,11 +1825,21 @@ export class SequencerUI {
         strip.classList.add("selected");
       }
 
+      const isSynth = track.type === "synth";
+      if (isSynth) {
+        strip.classList.add("synth-strip", `synth-${track.id.replace('synth', '')}`);
+      }
+
       // Fejléc: Csak a hangszer neve! (NEM a note szám)
       const title = document.createElement("div");
       title.className = "ch-title";
       title.title = track.label;
-      title.textContent = track.label.split("(")[0].trim();
+      if (isSynth) {
+        title.style.color = track.color;
+        title.textContent = track.shortLabel || track.label;
+      } else {
+        title.textContent = track.label.split("(")[0].trim();
+      }
 
       strip.addEventListener("click", (e) => {
         if (!e.target.closest(".fader-slot") && !e.target.closest("button") && !e.target.closest("input")) {
@@ -1368,6 +1848,17 @@ export class SequencerUI {
       });
 
       strip.appendChild(title);
+
+      // Szintetizátor modell címke a strip fejlécében
+      if (isSynth && synth) {
+        const settings = synth.getSynthSettings(track.id);
+        const modelKey = settings ? settings.modelKey : (track.id === "synth1" ? "acid303" : (track.id === "synth2" ? "juno" : "pluck"));
+        const modelName = SYNTH_MODELS[modelKey] ? SYNTH_MODELS[modelKey].name.split(" ")[1] || SYNTH_MODELS[modelKey].name : "Synth";
+        const modelTag = document.createElement("div");
+        modelTag.className = "synth-model-tag";
+        modelTag.textContent = modelName;
+        strip.appendChild(modelTag);
+      }
 
       // Panorama csúszka
       const panGroup = document.createElement("div");
@@ -1488,7 +1979,7 @@ export class SequencerUI {
       const onPointerEnd = (e) => {
         if (!isDragging) return;
         isDragging = false;
-        try { faderSlot.releasePointerCapture(e.pointerId); } catch (_) {}
+        try { faderSlot.releasePointerCapture(e.pointerId); } catch (_) { }
       };
       faderSlot.addEventListener("pointerup", onPointerEnd);
       faderSlot.addEventListener("pointercancel", onPointerEnd);
@@ -1684,7 +2175,7 @@ export class SequencerUI {
     const onMPointerEnd = (e) => {
       if (!isMDragging) return;
       isMDragging = false;
-      try { mFaderSlot.releasePointerCapture(e.pointerId); } catch (_) {}
+      try { mFaderSlot.releasePointerCapture(e.pointerId); } catch (_) { }
     };
     mFaderSlot.addEventListener("pointerup", onMPointerEnd);
     mFaderSlot.addEventListener("pointercancel", onMPointerEnd);

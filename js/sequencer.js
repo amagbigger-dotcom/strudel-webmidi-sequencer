@@ -1,7 +1,13 @@
-import { TOTAL_STEPS, PAGE_STEPS, NUM_PAGES, STEP_VOICE_PARAMS, applyMacroWeight, DEFAULT_MICROTIMING, getMicrotimingOffsetMs } from './constants.js';
+import { TOTAL_STEPS, PAGE_STEPS, NUM_PAGES, STEP_VOICE_PARAMS, STEP_SYNTH_PARAMS, DEFAULT_SYNTH_TRACKS, NOTE_NAMES, midiNoteToName, applyMacroWeight, DEFAULT_MICROTIMING, getMicrotimingOffsetMs } from './constants.js';
 
 export const DEFAULT_VELOCITY = 100;
 export const DEFAULT_PROBABILITY = 100;
+
+// Egyesített paraméter lista a P-Lockokhoz (Dob és Szinti paraméterek együttes támogatása)
+const ALL_STEP_PARAMS = [
+  ...STEP_VOICE_PARAMS,
+  ...STEP_SYNTH_PARAMS.filter((sp) => !STEP_VOICE_PARAMS.some((vp) => vp.key === sp.key))
+];
 
 export class Sequencer {
   constructor({ onStepTrigger, onPlayStateChange }) {
@@ -9,7 +15,8 @@ export class Sequencer {
     this.pattern = [];          // Velocity rács: [trackIdx][stepIdx] (0..127)
     this.probabilities = [];    // Valószínűség rács: [trackIdx][stepIdx] (0..100%)
     this.microtimings = [];     // Microtiming / Nudge rács: [trackIdx][stepIdx] (0..127, alap: 64)
-    this.stepVoiceParams = {};  // 6 Hangszín paraméter rács: [paramKey][trackIdx][stepIdx] (0..127, alap: 64)
+    this.pitches = [];          // Melodikus hangmagasság rács: [trackIdx][stepIdx] (MIDI Note 0..127)
+    this.stepVoiceParams = {};  // P-Lock paraméter rács: [paramKey][trackIdx][stepIdx] (0..127, alap: 64)
     this.macroWeights = [];     // Sávonkénti macro súlyozók: [trackIdx] -> { velocity: 100, tune: 100, ... } (0..200%)
     this.trackSettings = [];    // Sáv körhatár & irány: [trackIdx] -> { startStep, endStep, direction, currentStep, pingPongDir }
 
@@ -31,6 +38,7 @@ export class Sequencer {
     const oldPattern = this.pattern || [];
     const oldProbabilities = this.probabilities || [];
     const oldMicrotimings = this.microtimings || [];
+    const oldPitches = this.pitches || [];
     const oldSettings = this.trackSettings || [];
     const oldMacros = this.macroWeights || [];
     const oldStepVoice = this.stepVoiceParams || {};
@@ -38,6 +46,7 @@ export class Sequencer {
     const savedPatterns = {};
     const savedProbs = {};
     const savedMicrotimings = {};
+    const savedPitches = {};
     const savedSettings = {};
     const savedMacros = {};
     const savedStepVoice = {};
@@ -46,10 +55,11 @@ export class Sequencer {
       if (oldPattern[idx]) savedPatterns[t.id] = oldPattern[idx];
       if (oldProbabilities[idx]) savedProbs[t.id] = oldProbabilities[idx];
       if (oldMicrotimings[idx]) savedMicrotimings[t.id] = oldMicrotimings[idx];
+      if (oldPitches[idx]) savedPitches[t.id] = oldPitches[idx];
       if (oldSettings[idx]) savedSettings[t.id] = oldSettings[idx];
       if (oldMacros[idx]) savedMacros[t.id] = oldMacros[idx];
 
-      STEP_VOICE_PARAMS.forEach((p) => {
+      ALL_STEP_PARAMS.forEach((p) => {
         if (!savedStepVoice[p.key]) savedStepVoice[p.key] = {};
         if (oldStepVoice[p.key] && oldStepVoice[p.key][idx]) {
           savedStepVoice[p.key][t.id] = oldStepVoice[p.key][idx];
@@ -57,10 +67,12 @@ export class Sequencer {
       });
     });
 
-    this.tracks = newTracks;
+    // Mindig hozzáfűzzük a 3 dedikált szintetizátor sávot a mixer/szekvenszer végére
+    const drumTracks = (newTracks || []).filter((t) => !t.id.startsWith("synth"));
+    this.tracks = [...drumTracks, ...DEFAULT_SYNTH_TRACKS];
 
     // Velocity rács
-    this.pattern = newTracks.map((t) => {
+    this.pattern = this.tracks.map((t) => {
       if (savedPatterns[t.id]) {
         const arr = [...savedPatterns[t.id]];
         while (arr.length < TOTAL_STEPS) arr.push(0);
@@ -70,7 +82,7 @@ export class Sequencer {
     });
 
     // Valószínűség rács
-    this.probabilities = newTracks.map((t) => {
+    this.probabilities = this.tracks.map((t) => {
       if (savedProbs[t.id]) {
         const arr = [...savedProbs[t.id]];
         while (arr.length < TOTAL_STEPS) arr.push(DEFAULT_PROBABILITY);
@@ -80,7 +92,7 @@ export class Sequencer {
     });
 
     // Microtiming / Nudge rács (0..127, alap: 64)
-    this.microtimings = newTracks.map((t) => {
+    this.microtimings = this.tracks.map((t) => {
       if (savedMicrotimings[t.id]) {
         const arr = [...savedMicrotimings[t.id]];
         while (arr.length < TOTAL_STEPS) arr.push(DEFAULT_MICROTIMING);
@@ -89,10 +101,21 @@ export class Sequencer {
       return Array(TOTAL_STEPS).fill(DEFAULT_MICROTIMING);
     });
 
-    // 6 Hangszín paraméter rács
+    // Melodikus hangmagasság (Pitch) rács (alapértelmezett sáv-hangjegy)
+    this.pitches = this.tracks.map((t) => {
+      const defNote = t.defaultNote || t.note || 60;
+      if (savedPitches[t.id]) {
+        const arr = [...savedPitches[t.id]];
+        while (arr.length < TOTAL_STEPS) arr.push(defNote);
+        return arr;
+      }
+      return Array(TOTAL_STEPS).fill(defNote);
+    });
+
+    // Paraméter P-Lock rácsok
     this.stepVoiceParams = {};
-    STEP_VOICE_PARAMS.forEach((p) => {
-      this.stepVoiceParams[p.key] = newTracks.map((t) => {
+    ALL_STEP_PARAMS.forEach((p) => {
+      this.stepVoiceParams[p.key] = this.tracks.map((t) => {
         if (savedStepVoice[p.key] && savedStepVoice[p.key][t.id]) {
           const arr = [...savedStepVoice[p.key][t.id]];
           while (arr.length < TOTAL_STEPS) arr.push(p.default127);
@@ -103,7 +126,7 @@ export class Sequencer {
     });
 
     // Macro súlyozók (alap: 100% közép)
-    this.macroWeights = newTracks.map((t) => {
+    this.macroWeights = this.tracks.map((t) => {
       if (savedMacros[t.id]) {
         return { ...savedMacros[t.id] };
       }
@@ -114,7 +137,9 @@ export class Sequencer {
         tone: 100,
         snap: 100,
         attack: 100,
-        character: 100
+        character: 100,
+        cutoff: 100,
+        resonance: 100
       };
     });
 
@@ -244,6 +269,19 @@ export class Sequencer {
     return this.microtimings[trackIdx][stepIdx] ?? DEFAULT_MICROTIMING;
   }
 
+  // --- Melodikus Hangmagasság / Hangjegy (Pitch / Note) beállítása lépésenként (MIDI Note 0..127) ---
+  setStepPitch(trackIdx, stepIdx, midiNote) {
+    if (!this.pitches[trackIdx]) return 60;
+    const clamped = Math.max(0, Math.min(127, Math.round(Number(midiNote))));
+    this.pitches[trackIdx][stepIdx] = clamped;
+    return clamped;
+  }
+
+  getStepPitch(trackIdx, stepIdx) {
+    if (!this.pitches[trackIdx]) return this.tracks[trackIdx]?.defaultNote || 60;
+    return this.pitches[trackIdx][stepIdx] ?? (this.tracks[trackIdx]?.defaultNote || 60);
+  }
+
   // --- Súlyozó / Macro Szorzó Kezelése (0% .. 100% .. 200%) ---
   setTrackMacro(trackIdx, paramKey, weightPercent) {
     if (!this.macroWeights[trackIdx]) {
@@ -283,7 +321,8 @@ export class Sequencer {
     this.pattern = this.tracks.map(() => Array(TOTAL_STEPS).fill(0));
     this.probabilities = this.tracks.map(() => Array(TOTAL_STEPS).fill(DEFAULT_PROBABILITY));
     this.microtimings = this.tracks.map(() => Array(TOTAL_STEPS).fill(DEFAULT_MICROTIMING));
-    STEP_VOICE_PARAMS.forEach((p) => {
+    this.pitches = this.tracks.map((t) => Array(TOTAL_STEPS).fill(t.defaultNote || t.note || 60));
+    ALL_STEP_PARAMS.forEach((p) => {
       this.stepVoiceParams[p.key] = this.tracks.map(() => Array(TOTAL_STEPS).fill(p.default127));
     });
   }
@@ -364,6 +403,18 @@ export class Sequencer {
         this.pattern[cpIdx][offset + 4] = 110;
         this.pattern[cpIdx][offset + 12] = 110;
       }
+
+      // 6. Synth 1: Acid 303 Bassline
+      const synth1Idx = findIdx("synth1");
+      if (synth1Idx !== -1 && this.pattern[synth1Idx]) {
+        const bassNotes = [36, 36, 48, 36, 39, 36, 46, 36, 36, 48, 46, 39, 36, 38, 39, 41];
+        for (let s = 0; s < 16; s++) {
+          if (s % 2 === 0 || s === 7 || s === 11 || s === 15) {
+            this.pattern[synth1Idx][offset + s] = (s === 0 || s === 8) ? 120 : 95;
+            this.pitches[synth1Idx][offset + s] = bassNotes[s] || 36;
+          }
+        }
+      }
     }
   }
 
@@ -435,9 +486,9 @@ export class Sequencer {
       const roll = Math.random() * 100;
       const willPlay = effectiveVel > 0 && roll < prob;
 
-      // A 6 hangszín-paraméter effektív súlyozott értékeinek kiszámítása
+      // A hangszín- és szintiparaméterek effektív súlyozott értékeinek kiszámítása
       const stepVoiceValues = {};
-      STEP_VOICE_PARAMS.forEach((p) => {
+      ALL_STEP_PARAMS.forEach((p) => {
         const raw127 = (this.stepVoiceParams[p.key] && this.stepVoiceParams[p.key][tIdx])
           ? this.stepVoiceParams[p.key][tIdx][curS]
           : p.default127;
@@ -446,10 +497,13 @@ export class Sequencer {
         stepVoiceValues[p.key] = p.toValue(eff127);
       });
 
+      const effectiveNote = this.pitches[tIdx] ? this.pitches[tIdx][curS] : (track.defaultNote || track.note || 60);
+
       stepEvents.push({
         track,
         trackIndex: tIdx,
         step: curS,
+        note: effectiveNote,
         velocity: effectiveVel,
         probability: prob,
         microtiming: (this.microtimings[tIdx] ? this.microtimings[tIdx][curS] : DEFAULT_MICROTIMING),
@@ -527,6 +581,7 @@ export class Sequencer {
       pattern: this.pattern.map((row) => [...row]),
       probabilities: this.probabilities.map((row) => [...row]),
       microtimings: this.microtimings.map((row) => [...row]),
+      pitches: this.pitches.map((row) => [...row]),
       stepVoiceParams: Object.fromEntries(
         Object.entries(this.stepVoiceParams).map(([k, matrix]) => [k, matrix.map((row) => [...row])])
       ),
@@ -543,6 +598,7 @@ export class Sequencer {
     if (Array.isArray(state.pattern)) this.pattern = state.pattern.map((row) => [...row]);
     if (Array.isArray(state.probabilities)) this.probabilities = state.probabilities.map((row) => [...row]);
     if (Array.isArray(state.microtimings)) this.microtimings = state.microtimings.map((row) => [...row]);
+    if (Array.isArray(state.pitches)) this.pitches = state.pitches.map((row) => [...row]);
     if (state.stepVoiceParams) {
       Object.entries(state.stepVoiceParams).forEach(([k, matrix]) => {
         if (Array.isArray(matrix)) {

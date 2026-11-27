@@ -1,4 +1,4 @@
-import { TEMPO_SYNC_DIVISIONS } from './constants.js';
+import { TEMPO_SYNC_DIVISIONS, DEFAULT_SYNTH_TRACKS, SYNTH_MODELS, ARP_PATTERNS, ARP_RATES, midiToFreq } from './constants.js';
 
 export class DrumSynth {
   constructor() {
@@ -232,10 +232,35 @@ export class DrumSynth {
     }
     fader.connect(this.masterInput || this.masterBus);
 
+    // 5. Szintetizátor Csatorna Lánc Végi Szűrője (Filter) és Arpeggiator
+    const isSynth = trackId.startsWith("synth") || DEFAULT_SYNTH_TRACKS.some((t) => t.id === trackId);
+    let voiceInputNode = eqLow;
+    let filterNode = null;
+    let filterDrive = null;
+    const initialModelKey = trackId === "synth1" ? "acid303" : (trackId === "synth2" ? "juno" : "pluck");
+    const initialModel = SYNTH_MODELS[initialModelKey] || SYNTH_MODELS.acid303;
+
+    if (isSynth) {
+      filterDrive = this.ctx.createWaveShaper();
+      filterDrive.curve = this.makeDistortionCurve(initialModel.defaultDrive || 0.1);
+
+      filterNode = this.ctx.createBiquadFilter();
+      filterNode.type = initialModel.defaultFilterType || "lowpass";
+      filterNode.frequency.value = initialModel.defaultCutoff || 1200;
+      filterNode.Q.value = initialModel.defaultResonance || 4.0;
+
+      filterDrive.connect(filterNode);
+      filterNode.connect(eqLow);
+      voiceInputNode = filterDrive;
+    }
+
     const channel = {
       trackId,
+      isSynth,
       // Audio nodes
-      voiceInputNode: eqLow,
+      voiceInputNode,
+      filterNode,
+      filterDrive,
       eq: { low: eqLow, mid: eqMid, high: eqHigh },
       efx: {
         type: "none",
@@ -254,7 +279,7 @@ export class DrumSynth {
       fader,
 
       // State parameters
-      volume: 1.0,
+      volume: isSynth ? 0.85 : 1.0,
       pan: 0,
       muted: false,
       soloed: false,
@@ -267,6 +292,33 @@ export class DrumSynth {
         snap: 1.0,     // attack punch / noise mix (0.0 .. 2.0)
         attack: 0.003, // transient attack time (0.001 .. 0.05)
         character: 1.0 // extra body / sub / character (0.0 .. 2.0)
+      },
+
+      // Szintetizátor Modell és Paraméterek
+      synthModelKey: initialModelKey,
+      synthParams: { ...initialModel },
+
+      // Szűrő (Filter a lánc végén)
+      filter: {
+        type: initialModel.defaultFilterType || "lowpass",
+        cutoff: initialModel.defaultCutoff || 1200,
+        resonance: initialModel.defaultResonance || 4.0,
+        envMod: initialModel.defaultEnvMod !== undefined ? initialModel.defaultEnvMod : 0.5,
+        attack: initialModel.defaultAttack || 0.01,
+        decay: initialModel.defaultDecay || 0.35,
+        sustain: initialModel.defaultSustain !== undefined ? initialModel.defaultSustain : 0.2,
+        release: initialModel.defaultRelease || 0.25,
+        drive: initialModel.defaultDrive || 0.1
+      },
+
+      // Kapcsolható és Paraméterezhető Arpeggiator
+      arpeggiator: {
+        enabled: false,
+        rate: "1/16",
+        mode: "up",
+        octaves: 2,
+        gate: 0.75,
+        pattern: "octaves"
       }
     };
 
@@ -654,6 +706,300 @@ export class DrumSynth {
     }
   }
 
+  // --- Szintetizátor Vezérlési Metódusok ---
+  setSynthModel(trackId, modelKey) {
+    const ch = this.getOrCreateChannel(trackId);
+    if (!ch || !ch.isSynth) return;
+    if (SYNTH_MODELS[modelKey]) {
+      ch.synthModelKey = modelKey;
+      ch.synthParams = { ...SYNTH_MODELS[modelKey] };
+      ch.filter.type = ch.synthParams.defaultFilterType || "lowpass";
+      ch.filter.cutoff = ch.synthParams.defaultCutoff || 1200;
+      ch.filter.resonance = ch.synthParams.defaultResonance || 4.0;
+      ch.filter.envMod = ch.synthParams.defaultEnvMod !== undefined ? ch.synthParams.defaultEnvMod : 0.5;
+      ch.filter.drive = ch.synthParams.defaultDrive || 0.1;
+      if (ch.filterNode) {
+        ch.filterNode.type = ch.filter.type;
+        ch.filterNode.frequency.value = ch.filter.cutoff;
+        ch.filterNode.Q.value = ch.filter.resonance;
+      }
+      if (ch.filterDrive) {
+        ch.filterDrive.curve = this.makeDistortionCurve(ch.filter.drive);
+      }
+    }
+  }
+
+  setSynthParam(trackId, paramKey, val) {
+    const ch = this.getOrCreateChannel(trackId);
+    if (!ch || !ch.isSynth) return;
+    ch.synthParams[paramKey] = val;
+  }
+
+  setArpParam(trackId, paramKey, val) {
+    const ch = this.getOrCreateChannel(trackId);
+    if (!ch || !ch.isSynth) return;
+    ch.arpeggiator[paramKey] = val;
+  }
+
+  setFilterParam(trackId, paramKey, val) {
+    const ch = this.getOrCreateChannel(trackId);
+    if (!ch || !ch.isSynth) return;
+    ch.filter[paramKey] = val;
+    if (ch.filterNode) {
+      if (paramKey === "cutoff") ch.filterNode.frequency.value = Number(val);
+      if (paramKey === "resonance") ch.filterNode.Q.value = Number(val);
+      if (paramKey === "type") ch.filterNode.type = val;
+    }
+    if (ch.filterDrive && paramKey === "drive") {
+      ch.filterDrive.curve = this.makeDistortionCurve(Number(val));
+    }
+  }
+
+  getSynthSettings(trackId) {
+    const ch = this.getOrCreateChannel(trackId);
+    if (!ch || !ch.isSynth) return null;
+    return {
+      modelKey: ch.synthModelKey,
+      synthParams: ch.synthParams,
+      arpeggiator: ch.arpeggiator,
+      filter: ch.filter
+    };
+  }
+
+  // --- Szintetizátor Hang Megszólaltatása Arpeggiatorral & Filterrel ---
+  triggerSynth(trackId, midiNote = 60, velocity = 95, stepParams = null, delaySec = 0, stepDurationMs = 125) {
+    this.ensureContext();
+    if (!this.ctx) return;
+    const ch = this.getOrCreateChannel(trackId);
+    if (!ch || !ch.isSynth) return;
+
+    const arp = ch.arpeggiator;
+    const audioStartTime = this.ctx.currentTime + Math.max(0, delaySec || 0);
+
+    if (arp && arp.enabled) {
+      // Arpeggiator aktív: generáljuk az arpeggiált hangok listáját
+      const patternDef = ARP_PATTERNS.find((p) => p.id === arp.pattern) || ARP_PATTERNS[0];
+      const intervals = patternDef.intervals || [0];
+      const numOctaves = Math.max(1, Math.min(4, Number(arp.octaves) || 1));
+
+      const arpNotes = [];
+      for (let oct = 0; oct < numOctaves; oct++) {
+        intervals.forEach((iv) => {
+          const n = Number(midiNote) + iv + oct * 12;
+          if (n >= 12 && n <= 127) arpNotes.push(n);
+        });
+      }
+
+      let sequence = [...arpNotes];
+      if (arp.mode === "down") {
+        sequence.reverse();
+      } else if (arp.mode === "updown") {
+        sequence = [...sequence, ...[...sequence].reverse().slice(1, -1)];
+      } else if (arp.mode === "downup") {
+        const rev = [...sequence].reverse();
+        sequence = [...rev, ...sequence.slice(1, -1)];
+      } else if (arp.mode === "random") {
+        sequence = sequence.sort(() => Math.random() - 0.5);
+      }
+
+      if (sequence.length === 0) sequence = [midiNote];
+
+      const rateDef = ARP_RATES.find((r) => r.id === arp.rate) || ARP_RATES[2]; // 1/16
+      const subStepSec = (stepDurationMs / 1000) * (rateDef.factor / 0.25);
+      const noteDurSec = Math.max(0.04, subStepSec * (arp.gate || 0.75));
+
+      if (arp.mode === "chord") {
+        sequence.forEach((n) => {
+          this.playSynthVoice(ch, n, velocity, stepParams, audioStartTime, noteDurSec);
+        });
+      } else {
+        const totalSubs = Math.max(1, Math.floor((stepDurationMs / 1000) / subStepSec));
+        for (let i = 0; i < totalSubs; i++) {
+          const noteToPlay = sequence[i % sequence.length];
+          const noteTime = audioStartTime + i * subStepSec;
+          this.playSynthVoice(ch, noteToPlay, velocity, stepParams, noteTime, noteDurSec);
+        }
+      }
+    } else {
+      // Normál hang leütés arpeggiator nélkül
+      const noteDurSec = Math.max(0.08, (stepDurationMs / 1000) * 0.85);
+      this.playSynthVoice(ch, midiNote, velocity, stepParams, audioStartTime, noteDurSec);
+    }
+  }
+
+  // --- Szintetizátor Hanggenerátor (TB-303, Juno, DX7, Chiptune, Pluck) ---
+  playSynthVoice(ch, midiNote, velocity, stepParams, time, durationSec) {
+    if (!this.ctx) return;
+    const gainFactor = Math.max(0.01, Math.min(1.0, velocity / 127));
+    const model = ch.synthParams;
+    const filter = ch.filter;
+
+    // P-Lock felülbírálások a lépésből
+    const pCutoff = (stepParams && stepParams.cutoff !== undefined) ? stepParams.cutoff : filter.cutoff;
+    const pRes = (stepParams && stepParams.resonance !== undefined) ? stepParams.resonance : filter.resonance;
+    const pDecay = (stepParams && stepParams.decay !== undefined) ? stepParams.decay : (model.defaultDecay || 0.3);
+
+    const baseFreq = midiToFreq(midiNote + (model.defaultOctave || 0) * 12);
+    const dest = ch.voiceInputNode;
+
+    // 1. Szűrő (Filter a lánc végén) burkológörbe modulációja
+    if (ch.filterNode) {
+      ch.filterNode.type = filter.type || "lowpass";
+      ch.filterNode.Q.setValueAtTime(pRes, time);
+      if (ch.filterDrive) {
+        ch.filterDrive.curve = this.makeDistortionCurve(filter.drive || 0.1);
+      }
+
+      const envMod = filter.envMod !== undefined ? filter.envMod : 0.5;
+      const targetPeakCutoff = Math.max(20, Math.min(20000, pCutoff * Math.pow(2, envMod * 3.5)));
+      const filterAttack = filter.attack || 0.01;
+      const filterDecay = filter.decay || 0.3;
+      const filterSustain = filter.sustain !== undefined ? filter.sustain : 0.2;
+      const filterSustainCutoff = pCutoff + (targetPeakCutoff - pCutoff) * filterSustain;
+
+      ch.filterNode.frequency.cancelScheduledValues(time);
+      ch.filterNode.frequency.setValueAtTime(pCutoff, time);
+      ch.filterNode.frequency.linearRampToValueAtTime(targetPeakCutoff, time + filterAttack);
+      ch.filterNode.frequency.exponentialRampToValueAtTime(Math.max(20, filterSustainCutoff), time + filterAttack + filterDecay);
+    }
+
+    // 2. Hangmotor indítása a modell alapján
+    switch (ch.synthModelKey) {
+      case "acid303": {
+        // Roland TB-303 Acid Bass
+        const osc = this.ctx.createOscillator();
+        osc.type = model.defaultWave || "sawtooth";
+        osc.frequency.setValueAtTime(baseFreq, time);
+
+        const vca = this.ctx.createGain();
+        vca.gain.setValueAtTime(0.85 * gainFactor, time);
+        vca.gain.exponentialRampToValueAtTime(0.001, time + durationSec * (pDecay / 0.28));
+
+        osc.connect(vca);
+        vca.connect(dest);
+        osc.start(time);
+        osc.stop(time + durationSec + 0.05);
+        break;
+      }
+      case "juno": {
+        // Roland Juno Poly Lead / Pad (Dual Osc + Sub)
+        const osc1 = this.ctx.createOscillator();
+        osc1.type = "sawtooth";
+        osc1.frequency.setValueAtTime(baseFreq, time);
+
+        const osc2 = this.ctx.createOscillator();
+        osc2.type = "square";
+        const detuneCents = model.defaultDetune || 8;
+        osc2.frequency.setValueAtTime(baseFreq * Math.pow(2, detuneCents / 1200), time);
+
+        const subOsc = this.ctx.createOscillator();
+        subOsc.type = "square";
+        subOsc.frequency.setValueAtTime(baseFreq * 0.5, time);
+
+        const mix = this.ctx.createGain();
+        mix.gain.setValueAtTime(0.55 * gainFactor, time);
+        mix.gain.exponentialRampToValueAtTime(0.001, time + durationSec + 0.1);
+
+        osc1.connect(mix);
+        osc2.connect(mix);
+        subOsc.connect(mix);
+        mix.connect(dest);
+
+        osc1.start(time);
+        osc2.start(time);
+        subOsc.start(time);
+        osc1.stop(time + durationSec + 0.15);
+        osc2.stop(time + durationSec + 0.15);
+        subOsc.stop(time + durationSec + 0.15);
+        break;
+      }
+      case "dx7": {
+        // Yamaha DX7 FM Digital (Carrier + Modulator)
+        const carrier = this.ctx.createOscillator();
+        carrier.type = "sine";
+        carrier.frequency.setValueAtTime(baseFreq, time);
+
+        const modulator = this.ctx.createOscillator();
+        modulator.type = "sine";
+        const ratio = model.defaultFmRatio || 2.0;
+        modulator.frequency.setValueAtTime(baseFreq * ratio, time);
+
+        const modGain = this.ctx.createGain();
+        const index = (model.defaultFmIndex || 35) * baseFreq * 0.05;
+        modGain.gain.setValueAtTime(index, time);
+        modGain.gain.exponentialRampToValueAtTime(1.0, time + durationSec * 0.8);
+
+        modulator.connect(modGain);
+        modGain.connect(carrier.frequency);
+
+        const vca = this.ctx.createGain();
+        vca.gain.setValueAtTime(0.85 * gainFactor, time);
+        vca.gain.exponentialRampToValueAtTime(0.001, time + durationSec);
+
+        carrier.connect(vca);
+        vca.connect(dest);
+
+        modulator.start(time);
+        carrier.start(time);
+        modulator.stop(time + durationSec + 0.05);
+        carrier.stop(time + durationSec + 0.05);
+        break;
+      }
+      case "chiptune": {
+        // 8-Bit Retro Chiptune
+        const osc = this.ctx.createOscillator();
+        osc.type = "square";
+        osc.frequency.setValueAtTime(baseFreq * 1.5, time);
+        osc.frequency.exponentialRampToValueAtTime(baseFreq, time + 0.015);
+
+        const vca = this.ctx.createGain();
+        vca.gain.setValueAtTime(0.7 * gainFactor, time);
+        vca.gain.exponentialRampToValueAtTime(0.001, time + Math.min(durationSec, 0.25));
+
+        osc.connect(vca);
+        vca.connect(dest);
+        osc.start(time);
+        osc.stop(time + durationSec + 0.05);
+        break;
+      }
+      case "pluck":
+      default: {
+        // Acoustic / Glass Pluck
+        const osc = this.ctx.createOscillator();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(baseFreq, time);
+
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = this.noiseBuffer;
+        const noiseFilter = this.ctx.createBiquadFilter();
+        noiseFilter.type = "bandpass";
+        noiseFilter.frequency.setValueAtTime(baseFreq * 2, time);
+        noiseFilter.Q.setValueAtTime(3.0, time);
+
+        const noiseGain = this.ctx.createGain();
+        noiseGain.gain.setValueAtTime(0.6 * gainFactor, time);
+        noiseGain.gain.exponentialRampToValueAtTime(0.001, time + 0.02);
+
+        noise.connect(noiseFilter);
+        noiseFilter.connect(noiseGain);
+        noiseGain.connect(dest);
+
+        const vca = this.ctx.createGain();
+        vca.gain.setValueAtTime(0.9 * gainFactor, time);
+        vca.gain.exponentialRampToValueAtTime(0.001, time + durationSec * 1.5);
+
+        osc.connect(vca);
+        vca.connect(dest);
+
+        noise.start(time);
+        noise.stop(time + 0.03);
+        osc.start(time);
+        osc.stop(time + durationSec * 1.5 + 0.05);
+        break;
+      }
+    }
+  }
+
   // --- Drum Voice Triggering with Sound-Shaping Parameters & Microtiming ---
   trigger(trackId, velocity = 95, profileKey = "tr808", stepVoiceParams = null, delaySec = 0) {
     this.ensureContext();
@@ -1017,6 +1363,11 @@ export class DrumSynth {
         pan: ch.pan,
         muted: ch.muted,
         soloed: ch.soloed,
+        isSynth: Boolean(ch.isSynth),
+        synthModelKey: ch.synthModelKey || null,
+        synthParams: ch.synthParams ? { ...ch.synthParams } : null,
+        filter: ch.filter ? { ...ch.filter } : null,
+        arpeggiator: ch.arpeggiator ? { ...ch.arpeggiator } : null,
         voiceParams: { ...ch.voiceParams },
         eq: {
           lowGain: ch.eq.low.gain.value,
@@ -1073,6 +1424,23 @@ export class DrumSynth {
         if (chState.muted !== undefined) ch.muted = chState.muted;
         if (chState.soloed !== undefined) ch.soloed = chState.soloed;
         if (chState.voiceParams) Object.assign(ch.voiceParams, chState.voiceParams);
+        if (chState.isSynth) {
+          ch.isSynth = true;
+          if (chState.synthModelKey) ch.synthModelKey = chState.synthModelKey;
+          if (chState.synthParams) Object.assign(ch.synthParams, chState.synthParams);
+          if (chState.filter) {
+            Object.assign(ch.filter, chState.filter);
+            if (ch.filterNode) {
+              ch.filterNode.type = ch.filter.type || "lowpass";
+              ch.filterNode.frequency.value = ch.filter.cutoff || 1200;
+              ch.filterNode.Q.value = ch.filter.resonance || 4.0;
+            }
+            if (ch.filterDrive) {
+              ch.filterDrive.curve = this.makeDistortionCurve(ch.filter.drive || 0.1);
+            }
+          }
+          if (chState.arpeggiator) Object.assign(ch.arpeggiator, chState.arpeggiator);
+        }
         if (chState.eq) {
           if (chState.eq.lowGain !== undefined) ch.eq.low.gain.value = chState.eq.lowGain;
           if (chState.eq.lowFreq !== undefined) ch.eq.low.frequency.value = chState.eq.lowFreq;

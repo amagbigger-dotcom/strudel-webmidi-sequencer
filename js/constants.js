@@ -49,6 +49,213 @@ export function applyMacroWeight(stepVal127, macroPercent) {
   return Math.round(stepVal127 + (127 - stepVal127) * (weight - 1.0));
 }
 
+// A 3 Dedikált Szintetizátor Sáv (a mixer végén, egyedi színekkel)
+export const DEFAULT_SYNTH_TRACKS = [
+  {
+    id: "synth1",
+    label: "Synth 1: Acid Bass",
+    shortLabel: "SYNTH 1",
+    type: "synth",
+    defaultNote: 36, // C2
+    color: "#06b6d4",
+    midiChannel: 1
+  },
+  {
+    id: "synth2",
+    label: "Synth 2: Poly Lead",
+    shortLabel: "SYNTH 2",
+    type: "synth",
+    defaultNote: 60, // C4
+    color: "#a855f7",
+    midiChannel: 2
+  },
+  {
+    id: "synth3",
+    label: "Synth 3: Pluck Pad",
+    shortLabel: "SYNTH 3",
+    type: "synth",
+    defaultNote: 67, // G4
+    color: "#f59e0b",
+    midiChannel: 3
+  }
+];
+
+// Hangjegy segédfüggvények (MIDI 0-127 -> C-1 .. G9)
+export const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+
+export function midiNoteToName(midiNote) {
+  const note = Math.max(0, Math.min(127, Math.round(Number(midiNote))));
+  const name = NOTE_NAMES[note % 12];
+  const octave = Math.floor(note / 12) - 1;
+  return `${name}${octave}`;
+}
+
+export function midiToFreq(midiNote) {
+  return 440 * Math.pow(2, (midiNote - 69) / 12);
+}
+
+// Szintetizátor Modellek / Hangmotorok
+export const SYNTH_MODELS = {
+  acid303: {
+    id: "acid303",
+    name: "Roland TB-303 Acid Bass",
+    desc: "Klasszikus analóg acid basszus agresszív szűrővel és drive-val",
+    category: "Bass",
+    defaultWave: "sawtooth",
+    defaultFilterType: "lowpass",
+    defaultCutoff: 650,
+    defaultResonance: 12.0,
+    defaultEnvMod: 0.65,
+    defaultDecay: 0.28,
+    defaultAttack: 0.003,
+    defaultSustain: 0.0,
+    defaultRelease: 0.1,
+    defaultDrive: 0.45,
+    defaultGlide: 0.05,
+    defaultAccent: 0.5,
+    defaultOctave: -1
+  },
+  juno: {
+    id: "juno",
+    name: "Roland Juno Poly Lead / Pad",
+    desc: "Meleg dual-oszcillátoros szintetizátor sub-oszcillátorral",
+    category: "Poly / Lead",
+    defaultWave: "sawtooth",
+    defaultFilterType: "lowpass",
+    defaultCutoff: 1800,
+    defaultResonance: 3.5,
+    defaultEnvMod: 0.4,
+    defaultDecay: 0.45,
+    defaultAttack: 0.02,
+    defaultSustain: 0.5,
+    defaultRelease: 0.35,
+    defaultDrive: 0.1,
+    defaultDetune: 8,
+    defaultSubOsc: 0.4,
+    defaultChorus: 1,
+    defaultOctave: 0
+  },
+  dx7: {
+    id: "dx7",
+    name: "Yamaha DX7 FM Digital",
+    desc: "2-operátoros frekvenciamodulált FM szintézis csengő és perkusszív hangokhoz",
+    category: "FM Digital",
+    defaultWave: "sine",
+    defaultFilterType: "lowpass",
+    defaultCutoff: 3500,
+    defaultResonance: 2.0,
+    defaultEnvMod: 0.3,
+    defaultDecay: 0.35,
+    defaultAttack: 0.005,
+    defaultSustain: 0.2,
+    defaultRelease: 0.25,
+    defaultFmRatio: 2.0,
+    defaultFmIndex: 35,
+    defaultDrive: 0.05,
+    defaultOctave: 0
+  },
+  chiptune: {
+    id: "chiptune",
+    name: "8-Bit Retro Chiptune",
+    desc: "Négyszög és pulzushullámú vintage konzol hangzás lo-fi karakterrel",
+    category: "Retro / 8-Bit",
+    defaultWave: "square",
+    defaultFilterType: "lowpass",
+    defaultCutoff: 4500,
+    defaultResonance: 1.5,
+    defaultEnvMod: 0.2,
+    defaultDecay: 0.18,
+    defaultAttack: 0.001,
+    defaultSustain: 0.1,
+    defaultRelease: 0.08,
+    defaultPulseWidth: 0.25,
+    defaultDrive: 0.2,
+    defaultBitcrush: 8,
+    defaultOctave: 0
+  },
+  pluck: {
+    id: "pluck",
+    name: "Acoustic / Glass Pluck",
+    desc: "Pengetett fizikai modellezés és kristálytiszta harang/ambient hangok",
+    category: "Pluck / Bell",
+    defaultWave: "triangle",
+    defaultFilterType: "lowpass",
+    defaultCutoff: 2400,
+    defaultResonance: 4.0,
+    defaultEnvMod: 0.5,
+    defaultDecay: 0.55,
+    defaultAttack: 0.002,
+    defaultSustain: 0.0,
+    defaultRelease: 0.4,
+    defaultDamping: 0.35,
+    defaultDrive: 0.0,
+    defaultOctave: 0
+  }
+};
+
+// Arpeggiator Módok, Lépésközök és Akkordok
+export const ARP_PATTERNS = [
+  { id: "octaves", label: "Oktávok (Root, +12, +24)", intervals: [0, 12, 24] },
+  { id: "fifth", label: "Kvint & Oktáv (0, 7, 12)", intervals: [0, 7, 12] },
+  { id: "minor", label: "Moll Akkord (0, 3, 7, 12)", intervals: [0, 3, 7, 12] },
+  { id: "major", label: "Dúr Akkord (0, 4, 7, 12)", intervals: [0, 4, 7, 12] },
+  { id: "sus4", label: "Sus4 Akkord (0, 5, 7, 12)", intervals: [0, 5, 7, 12] },
+  { id: "minor7", label: "Moll 7-es (0, 3, 7, 10, 12)", intervals: [0, 3, 7, 10, 12] },
+  { id: "major7", label: "Dúr 7-es (0, 4, 7, 11, 12)", intervals: [0, 4, 7, 11, 12] }
+];
+
+export const ARP_MODES = [
+  { id: "up", label: "⬆️ Felfelé (Up)" },
+  { id: "down", label: "⬇️ Lefelé (Down)" },
+  { id: "updown", label: "↕️ Fel és Le (Up-Down)" },
+  { id: "downup", label: "↕️ Le és Fel (Down-Up)" },
+  { id: "random", label: "🎲 Véletlen (Random)" },
+  { id: "chord", label: "🎹 Akkord (Egyszerre)" }
+];
+
+export const ARP_RATES = [
+  { id: "1/32", label: "1/32", factor: 1 / 8 },
+  { id: "1/16t", label: "1/16 Triola", factor: (1 / 4) * (2 / 3) },
+  { id: "1/16", label: "1/16 (Alap)", factor: 1 / 4 },
+  { id: "1/8t", label: "1/8 Triola", factor: (1 / 2) * (2 / 3) },
+  { id: "1/8", label: "1/8", factor: 1 / 2 },
+  { id: "1/4", label: "1/4", factor: 1 }
+];
+
+// Szintetizátor P-Lock Paraméterek (Lépésenkénti szűrő és lecsengés automatizálás)
+export const STEP_SYNTH_PARAMS = [
+  {
+    key: "cutoff",
+    label: "Szűrő Vágás (Cutoff)",
+    desc: "40 Hz .. 16 kHz (0–127)",
+    unit: "Hz",
+    default127: 64,
+    color: "#06b6d4",
+    toValue: (v127) => Math.round(40 * Math.pow(400, v127 / 127)),
+    format: (v) => v >= 1000 ? `${(v / 1000).toFixed(1)} kHz` : `${v} Hz`
+  },
+  {
+    key: "resonance",
+    label: "Rezonancia (Q)",
+    desc: "0.5 .. 20.0 rezonancia (0–127)",
+    unit: "",
+    default127: 40,
+    color: "#a855f7",
+    toValue: (v127) => 0.5 + (v127 / 127) * 19.5,
+    format: (v) => Number(v).toFixed(1)
+  },
+  {
+    key: "decay",
+    label: "Lecsengés (Decay)",
+    desc: "0.05s .. 2.5s hossz (0–127)",
+    unit: "s",
+    default127: 64,
+    color: "#f59e0b",
+    toValue: (v127) => 0.05 + (v127 / 127) * 2.45,
+    format: (v) => `${Number(v).toFixed(2)} s`
+  }
+];
+
 // A 6 dobhang-paraméter lépés-automatizálási (P-Lock) katalógusa (0-127 MIDI skálán)
 export const STEP_VOICE_PARAMS = [
   {

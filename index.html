@@ -291,6 +291,173 @@
               <button type="button" id="resetVoiceBtn" class="reset-btn">⟲ Alapértékek (100% Súlyok)</button>
             </div>
           </div>
+
+          <!-- Szintetizátor, Arpeggiator és Lánc Végi Filter Vezérlők (3 Szinti Sávhoz) -->
+          <div id="synthControlsContainer" style="display: none;">
+            <!-- 1. Szintetizátor Modell Választó -->
+            <div class="synth-model-card">
+              <div class="synth-card-header">
+                <label for="synthModelSelect">🎹 Szintetizátor Hangmotor:</label>
+                <select id="synthModelSelect" class="synth-model-select">
+                  <option value="acid303">Roland TB-303 Acid Bass</option>
+                  <option value="juno">Roland Juno Poly Lead / Pad</option>
+                  <option value="dx7">Yamaha DX7 FM Digital</option>
+                  <option value="chiptune">8-Bit Retro Chiptune</option>
+                  <option value="pluck">Acoustic / Glass Pluck</option>
+                </select>
+              </div>
+              <div id="synthModelDesc" class="synth-model-desc">Klasszikus analóg acid basszus agresszív szűrővel és drive-val</div>
+            </div>
+
+            <!-- 2. Kapcsolható és Paraméterezhető Arpeggiator -->
+            <div class="synth-section arp-section">
+              <div class="synth-section-header">
+                <span class="synth-section-title">⚡ Arpeggiator</span>
+                <button type="button" id="arpToggleBtn" class="arp-toggle-btn" title="Arpeggiator be/ki kapcsolása">⚡ Arpeggiator: KI</button>
+              </div>
+              <div class="param-grid arp-grid">
+                <div class="param-item">
+                  <div class="param-header">
+                    <label for="arpRateSelect">Lépésköz (Rate)</label>
+                  </div>
+                  <select id="arpRateSelect" class="styled-select">
+                    <option value="1/32">1/32</option>
+                    <option value="1/16t">1/16 Triola</option>
+                    <option value="1/16" selected>1/16 (Alap)</option>
+                    <option value="1/8t">1/8 Triola</option>
+                    <option value="1/8">1/8</option>
+                    <option value="1/4">1/4</option>
+                  </select>
+                </div>
+                <div class="param-item">
+                  <div class="param-header">
+                    <label for="arpModeSelect">Irány / Mód (Mode)</label>
+                  </div>
+                  <select id="arpModeSelect" class="styled-select">
+                    <option value="up" selected>⬆️ Felfelé (Up)</option>
+                    <option value="down">⬇️ Lefelé (Down)</option>
+                    <option value="updown">↕️ Fel és Le (Up-Down)</option>
+                    <option value="downup">↕️ Le és Fel (Down-Up)</option>
+                    <option value="random">🎲 Véletlen (Random)</option>
+                    <option value="chord">🎹 Akkord (Egyszerre)</option>
+                  </select>
+                </div>
+                <div class="param-item">
+                  <div class="param-header">
+                    <label for="arpPatternSelect">Akkord / Skála (Pattern)</label>
+                  </div>
+                  <select id="arpPatternSelect" class="styled-select">
+                    <option value="octaves" selected>Oktávok (Root, +12, +24)</option>
+                    <option value="fifth">Kvint & Oktáv (0, 7, 12)</option>
+                    <option value="minor">Moll Akkord (0, 3, 7, 12)</option>
+                    <option value="major">Dúr Akkord (0, 4, 7, 12)</option>
+                    <option value="sus4">Sus4 Akkord (0, 5, 7, 12)</option>
+                    <option value="minor7">Moll 7-es (0, 3, 7, 10, 12)</option>
+                    <option value="major7">Dúr 7-es (0, 4, 7, 11, 12)</option>
+                  </select>
+                </div>
+                <div class="param-item">
+                  <div class="param-header">
+                    <label for="arpOctaves">Oktáv Terjedelem</label>
+                    <span id="arpOctavesVal" class="param-val">2 Oktáv</span>
+                  </div>
+                  <input type="range" id="arpOctaves" min="1" max="4" step="1" value="2" />
+                </div>
+                <div class="param-item">
+                  <div class="param-header">
+                    <label for="arpGate">Kapu Hossz (Gate)</label>
+                    <span id="arpGateVal" class="param-val">75%</span>
+                  </div>
+                  <input type="range" id="arpGate" min="10" max="100" step="5" value="75" />
+                </div>
+              </div>
+            </div>
+
+            <!-- 3. Lánc Végi Szűrő (Filter a hangszerek után) -->
+            <div class="synth-section filter-section">
+              <div class="synth-section-header">
+                <span class="synth-section-title">🎛️ Lánc Végi Szűrő (Filter & Drive)</span>
+                <select id="synthFilterType" class="styled-select filter-type-select">
+                  <option value="lowpass" selected>Lowpass (LPF)</option>
+                  <option value="highpass">Highpass (HPF)</option>
+                  <option value="bandpass">Bandpass (BPF)</option>
+                </select>
+              </div>
+              <div class="param-grid filter-grid">
+                <div class="param-item">
+                  <div class="param-header">
+                    <label for="synthFilterCutoff">Vágási Frekvencia (Cutoff)</label>
+                    <span id="synthFilterCutoffVal" class="param-val">1200 Hz</span>
+                  </div>
+                  <input type="range" id="synthFilterCutoff" min="40" max="16000" step="10" value="1200" />
+                </div>
+                <div class="param-item">
+                  <div class="param-header">
+                    <label for="synthFilterRes">Rezonancia (Resonance / Q)</label>
+                    <span id="synthFilterResVal" class="param-val">4.0</span>
+                  </div>
+                  <input type="range" id="synthFilterRes" min="0.5" max="20" step="0.1" value="4.0" />
+                </div>
+                <div class="param-item">
+                  <div class="param-header">
+                    <label for="synthFilterEnvMod">Burkológörbe Moduláció (Env Mod)</label>
+                    <span id="synthFilterEnvModVal" class="param-val">50%</span>
+                  </div>
+                  <input type="range" id="synthFilterEnvMod" min="0" max="100" step="1" value="50" />
+                </div>
+                <div class="param-item">
+                  <div class="param-header">
+                    <label for="synthFilterDrive">Szűrő Telítettség (Drive)</label>
+                    <span id="synthFilterDriveVal" class="param-val">10%</span>
+                  </div>
+                  <input type="range" id="synthFilterDrive" min="0" max="100" step="1" value="10" />
+                </div>
+              </div>
+
+              <!-- Szűrő ADSR Burkológörbe -->
+              <div class="adsr-container">
+                <span class="adsr-title">Szűrő Burkológörbe (Filter ADSR):</span>
+                <div class="adsr-grid">
+                  <div class="adsr-item">
+                    <label for="synthFilterAttack">A (Attack)</label>
+                    <span id="synthFilterAttackVal">10 ms</span>
+                    <input type="range" id="synthFilterAttack" min="0.001" max="0.5" step="0.005" value="0.01" />
+                  </div>
+                  <div class="adsr-item">
+                    <label for="synthFilterDecay">D (Decay)</label>
+                    <span id="synthFilterDecayVal">0.35 s</span>
+                    <input type="range" id="synthFilterDecay" min="0.05" max="2.0" step="0.02" value="0.35" />
+                  </div>
+                  <div class="adsr-item">
+                    <label for="synthFilterSustain">S (Sustain)</label>
+                    <span id="synthFilterSustainVal">20%</span>
+                    <input type="range" id="synthFilterSustain" min="0" max="1" step="0.05" value="0.2" />
+                  </div>
+                  <div class="adsr-item">
+                    <label for="synthFilterRelease">R (Release)</label>
+                    <span id="synthFilterReleaseVal">0.25 s</span>
+                    <input type="range" id="synthFilterRelease" min="0.05" max="2.0" step="0.02" value="0.25" />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 4. Szintetizátor Hangmotor Egyedi Paraméterei -->
+            <div class="synth-section engine-section">
+              <div class="synth-section-header">
+                <span class="synth-section-title">🔧 Hangmotor Beállítások</span>
+              </div>
+              <div id="synthEngineControls" class="param-grid engine-grid">
+                <!-- Dinamikusan frissülő motor-specifikus potméterek -->
+              </div>
+            </div>
+
+            <!-- Lábléc: Tesztelés és Reset -->
+            <div class="inspector-footer-row">
+              <button type="button" id="synthAuditionBtn" class="audition-btn">🎹 Szinti tesztelése (Audition)</button>
+              <button type="button" id="synthResetBtn" class="reset-btn">⟲ Alapértékek</button>
+            </div>
+          </div>
         </div>
 
         <!-- Fül 2: 3-Sávos Equalizer -->
