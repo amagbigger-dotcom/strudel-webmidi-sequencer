@@ -34,7 +34,7 @@ def start_server():
 
 def main():
     print("=" * 62)
-    print("   STRUDEL WEBMIDI SZEKVENSZER & SZINTETIZATOR (STANDALONE)")
+    print("   B166-sequenc-ER - DRUM & SYNTH WORKSTATION (STANDALONE)")
     print("=" * 62)
     print()
 
@@ -57,22 +57,24 @@ def main():
             except Exception:
                 pass
 
-    # 3. Bongeszo megnyitasa
+    # 3. Onallo asztali alkalmazas-ablak megnyitasa (App Mode - nincs URL bar, nincsenek tabok)
     time.sleep(0.4)
     url_seq = f"http://localhost:{PORT}"
-    url_strudel = "https://strudel.cc"
 
-    brave_paths = [
+    browser_paths = [
         r"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe",
-        os.path.expandvars(r"%LOCALAPPDATA%\BraveSoftware\Brave-Browser\Application\brave.exe")
+        os.path.expandvars(r"%LOCALAPPDATA%\BraveSoftware\Brave-Browser\Application\brave.exe"),
+        r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+        os.path.expandvars(r"%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe"),
+        r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
     ]
     opened = False
-    for bp in brave_paths:
+    for bp in browser_paths:
         if os.path.exists(bp):
             try:
-                subprocess.Popen([bp, url_seq, url_strudel])
+                subprocess.Popen([bp, f"--app={url_seq}", "--window-size=1360,860"])
                 opened = True
-                print("  [+] Brave bongeszo megnyitva (Szekvenszer + Strudel.cc).")
+                print("  [+] B166-sequenc-ER onallo alkalmazas-ablak elinditva.")
                 break
             except Exception:
                 pass
@@ -80,16 +82,14 @@ def main():
     if not opened:
         try:
             webbrowser.open(url_seq)
-            webbrowser.open(url_strudel)
             print("  [+] Alapertelmezett bongeszo megnyitva.")
         except Exception:
             pass
 
     print()
     print("=" * 62)
-    print("   A RENDSZER SIKERESEN ELINDULT ES HASZNALATRA KESZ!")
-    print(f"   - Szekvenszer felulet: {url_seq}")
-    print(f"   - Strudel elo kodolo:  {url_strudel}")
+    print("   B166-sequenc-ER SIKERESEN ELINDULT ES HASZNALATRA KESZ!")
+    print(f"   - Allomas URL: {url_seq}")
     print()
     print("   (A program leallitasahoz zard be ezt a konzol ablakot.)")
     print("=" * 62)

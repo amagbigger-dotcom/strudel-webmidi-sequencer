@@ -22,7 +22,7 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name='StrudelWebMIDI',
+    name='B166-sequenc-ER',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

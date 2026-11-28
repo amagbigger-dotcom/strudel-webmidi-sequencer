@@ -1,6 +1,6 @@
-# Strudel WebMIDI 8×16 Dobszekvenszer
+# B166-sequenc-ER | Drum & Synth Workstation
 
-Moduláris felépítésű, helyi HTML5 alkalmazás, amely 8 sávos, 16 lépéses dobszekvenszert biztosít lépésenkénti intenzitással (velocity), belső és külső MIDI sync támogatással, valamint klasszikus dobgép-profilokkal a **Web MIDI API**-n keresztül.
+Moduláris felépítésű, önálló asztali zenei groovebox és szekvenszer munkaállomás, 10 dedikált dobsávval (71 dobgép 2 780 valódi WAV hangmintájával), 3 analóg/FM/pluck szintetizátorral, beépített arpeggiatorral, 14 sávos DAW mixerrel, 3-sávos EQ-val, stúdió EFX-ekkel és közvetlen WebMIDI integrációval.
 
 ## Projektstruktúra
 
