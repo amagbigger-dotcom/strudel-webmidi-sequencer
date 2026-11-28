@@ -1,4 +1,5 @@
 import { TEMPO_SYNC_DIVISIONS, DEFAULT_SYNTH_TRACKS, SYNTH_MODELS, ARP_PATTERNS, ARP_RATES, midiToFreq } from './constants.js';
+import { SAMPLE_MAP } from './sample_map.js';
 
 export class DrumSynth {
   constructor() {
@@ -14,6 +15,98 @@ export class DrumSynth {
     // Channels map: trackId -> Channel Object
     this.channels = new Map();
     this.strudelInitialized = false;
+
+    // Eredeti hangminták (AudioBuffers) memóriabeli gyorsítótára
+    this.sampleBuffers = new Map();
+    this.loadingPromises = new Map();
+  }
+
+  getSampleUrl(strudelKey, variation = 0) {
+    if (!strudelKey) return null;
+    const cleanKey = strudelKey.toLowerCase().replace(/-/g, '_');
+    let files = SAMPLE_MAP[cleanKey] || SAMPLE_MAP[cleanKey.replace(/_/g, '-')];
+    if (!files || files.length === 0) {
+      const parts = cleanKey.split('_');
+      const soundType = parts[parts.length - 1];
+      files = SAMPLE_MAP[soundType] || SAMPLE_MAP[`rolandtr808_${soundType}`] || SAMPLE_MAP[`rolandtr909_${soundType}`];
+    }
+    if (!files || files.length === 0) return null;
+    const idx = Math.max(0, Math.min(files.length - 1, Number(variation) || 0));
+    return files[idx];
+  }
+
+  async loadSampleBuffer(url) {
+    if (!url) return null;
+    if (this.sampleBuffers.has(url)) {
+      return this.sampleBuffers.get(url);
+    }
+    if (this.loadingPromises.has(url)) {
+      return this.loadingPromises.get(url);
+    }
+    this.ensureContext();
+    if (!this.ctx) return null;
+
+    const promise = (async () => {
+      try {
+        const resp = await fetch(url);
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const arrayBuf = await resp.arrayBuffer();
+        const audioBuf = await this.ctx.decodeAudioData(arrayBuf);
+        this.sampleBuffers.set(url, audioBuf);
+        return audioBuf;
+      } catch (err) {
+        console.warn(`[DrumSynth] Nem sikerült betölteni a mintát (${url}):`, err);
+        return null;
+      } finally {
+        this.loadingPromises.delete(url);
+      }
+    })();
+
+    this.loadingPromises.set(url, promise);
+    return promise;
+  }
+
+  playSample(audioBuffer, time, gainFactor, pitchRatio = 1.0, decayMod = 1.0, toneMod = 1.0, dest = null) {
+    if (!this.ctx || !audioBuffer || !dest) return;
+
+    const source = this.ctx.createBufferSource();
+    source.buffer = audioBuffer;
+    source.playbackRate.setValueAtTime(Math.max(0.1, Math.min(4.0, pitchRatio)), time);
+
+    const gainNode = this.ctx.createGain();
+    const dur = (audioBuffer.duration / Math.max(0.1, pitchRatio)) * Math.max(0.05, decayMod);
+
+    gainNode.gain.setValueAtTime(Math.max(0.001, gainFactor), time);
+    if (decayMod < 0.98) {
+      gainNode.gain.exponentialRampToValueAtTime(0.0001, time + Math.max(0.02, dur));
+    }
+
+    if (toneMod && Math.abs(toneMod - 1.0) > 0.05) {
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = toneMod > 1.0 ? "highpass" : "lowpass";
+      filter.frequency.setValueAtTime(toneMod > 1.0 ? Math.min(8000, 300 * toneMod) : Math.max(200, 16000 * toneMod), time);
+      source.connect(filter);
+      filter.connect(gainNode);
+    } else {
+      source.connect(gainNode);
+    }
+
+    gainNode.connect(dest);
+    source.start(time);
+    source.stop(time + Math.max(0.05, dur) + 0.05);
+  }
+
+  preloadActiveTracks(tracks) {
+    if (!tracks || !Array.isArray(tracks)) return;
+    this.ensureContext();
+    for (const t of tracks) {
+      if (t.type !== "synth" && t.strudelKey) {
+        const url = this.getSampleUrl(t.strudelKey, t.variation || 0);
+        if (url && !this.sampleBuffers.has(url)) {
+          this.loadSampleBuffer(url);
+        }
+      }
+    }
   }
 
   async initStrudelEngine() {
@@ -45,21 +138,17 @@ export class DrumSynth {
     const dest = this.masterInput || this.masterBus;
     const now = this.ctx ? this.ctx.currentTime : 0;
 
-    // 1. Próbáljuk a Strudel mintát is
-    if (window.strudel && window.strudel.onTriggerSample) {
-      window.strudel.onTriggerSample(now, {
-        s: strudelKey,
-        n: variation,
-        gain: 0.9,
-        pan: 0
-      }).then((voice) => {
-        if (voice && voice.node && dest) {
-          voice.node.connect(dest);
-        }
-      }).catch(() => {});
+    // 1. Eredeti stúdió minőségű WAV hangminta lejátszása
+    const sampleUrl = this.getSampleUrl(strudelKey, variation);
+    if (sampleUrl) {
+      const buffer = await this.loadSampleBuffer(sampleUrl);
+      if (buffer) {
+        this.playSample(buffer, now, 1.0, 1.0, 1.0, 1.0, dest);
+        return;
+      }
     }
 
-    // 2. Azonnali, garantált meghallgatás a beépített szintetizátor hangmotorral
+    // 2. Tartalék szintetizált hang ha a minta nem lenne elérhető
     let soundKey = "bd";
     if (strudelKey) {
       const parts = strudelKey.toLowerCase().split("_");
@@ -1101,26 +1190,29 @@ export class DrumSynth {
     const attackTime = Math.max(0.001, vp.attack || 0.003);
     const dest = ch.voiceInputNode;
 
-    // 1. Ha van beállított Strudel minta, próbáljuk lejátszani
+    // 1. Eredeti stúdió minőségű WAV hangminta lejátszása
     const trackObj = track || (ch ? ch.trackConfig : null);
     const strudelKey = (trackObj && trackObj.strudelKey) || (ch && ch.strudelKey);
     const variation = (trackObj && typeof trackObj.variation === "number") ? trackObj.variation : ((ch && typeof ch.variation === "number") ? ch.variation : 0);
 
-    if (strudelKey && window.strudel && window.strudel.onTriggerSample) {
-      window.strudel.onTriggerSample(now, {
-        s: strudelKey,
-        n: variation,
-        gain: gainFactor,
-        speed: pitchRatio,
-        pan: 0
-      }).then((voice) => {
-        if (voice && voice.node && dest) {
-          voice.node.connect(dest);
-        }
-      }).catch(() => {});
+    const sampleUrl = this.getSampleUrl(strudelKey, variation);
+    if (sampleUrl) {
+      const buffer = this.sampleBuffers.get(sampleUrl);
+      if (buffer) {
+        this.playSample(buffer, now, gainFactor, pitchRatio, decayMod, toneMod, dest);
+        return;
+      } else {
+        // Ha még nincs a memóriában, aszinkron betöltjük és azonnal lejátsszuk
+        this.loadSampleBuffer(sampleUrl).then((buf) => {
+          if (buf) {
+            this.playSample(buf, this.ctx.currentTime, gainFactor, pitchRatio, decayMod, toneMod, dest);
+          }
+        });
+        return;
+      }
     }
 
-    // 2. Beépített professzionális Web Audio dobszintetizátor (100% azonnali és megbízható offline is)
+    // 2. Tartalék szintetizált dobsound (ha a minta nem található)
     const soundKey = (trackObj && trackObj.sound) ? trackObj.sound : (trackId.startsWith("drum") ? (
       trackId === "drum1" ? "bd" :
       trackId === "drum2" ? "sd" :

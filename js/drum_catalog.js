@@ -1,4 +1,4 @@
-// Strudel Drum Machines Catalog (Auto-generated from tidal-drum-machines)
+// Strudel Drum Machines Catalog with verified sample counts
 export const DRUM_CATALOG = [
   {
     "id": "ajkpercusyn",
@@ -1973,9 +1973,9 @@ export const DRUM_CATALOG = [
     "name": "Oberheim DMX",
     "sounds": [
       {
-        "id": "",
-        "label": "",
-        "strudelKey": "OberheimDMX_",
+        "id": "perc",
+        "label": "Percussion (PERC)",
+        "strudelKey": "OberheimDMX_perc",
         "variations": 3
       },
       {

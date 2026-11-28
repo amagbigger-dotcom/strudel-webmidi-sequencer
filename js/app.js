@@ -215,6 +215,7 @@ async function init() {
           }
           if (data.sequencer) sequencer.importState(data.sequencer);
           if (data.synth && synth) synth.importState(data.synth);
+          if (synth) synth.preloadActiveTracks(sequencer.tracks);
 
           // Frissítjük a UI-t
           ui.bpmInputEl.value = sequencer.bpm;
@@ -335,12 +336,16 @@ async function init() {
       updateStatusDisplay();
 
       if (synth && ui.isSynthEnabled() && sequencer.tracks[0]) {
+        synth.preloadActiveTracks(sequencer.tracks);
         synth.trigger(sequencer.tracks[0].id, 120, profileKey, null, 0, sequencer.tracks[0]);
       }
     },
     onChannelChange: () => {},
     onTrackSoundChange: (trackId, machineId, soundId, variation, strudelKey, label) => {
       sequencer.updateTrackSound(trackId, machineId, soundId, variation, strudelKey, label);
+      if (synth) {
+        synth.preloadActiveTracks(sequencer.tracks);
+      }
       ui.renderMixer(sequencer.tracks, synth);
       ui.selectTrack(trackId);
       const outName = midi.selectedOutput ? midi.selectedOutput.name : "nincs kimenet";
@@ -356,6 +361,7 @@ async function init() {
   const initialProfile = DRUM_PROFILES.tr808;
   sequencer.setTracks(initialProfile.tracks);
   sequencer.loadDefaultPreset();
+  synth.preloadActiveTracks(sequencer.tracks);
 
   ui.syncTempoControls(sequencer.bpm);
   ui.syncSwingControls(sequencer.swing);

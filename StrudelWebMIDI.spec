@@ -5,7 +5,7 @@ a = Analysis(
     ['launcher.py'],
     pathex=[],
     binaries=[],
-    datas=[('index.html', '.'), ('css', 'css'), ('js', 'js')],
+    datas=[('index.html', '.'), ('css', 'css'), ('js', 'js'), ('samples', 'samples')],
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},
