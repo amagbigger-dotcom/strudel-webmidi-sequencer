@@ -219,7 +219,7 @@ async function init() {
       if (synth) synth.setFilterParam(trackId, paramKey, val);
     },
     onAuditionSynth: (trackId) => {
-      if (synth && ui.isSynthEnabled() && trackId.startsWith("synth")) {
+      if (synth && trackId.startsWith("synth")) {
         const trackIdx = sequencer.tracks.findIndex((t) => t.id === trackId);
         const pitch = trackIdx !== -1 ? sequencer.tracks[trackIdx]?.defaultNote || 60 : 60;
         synth.triggerSynth(trackId, pitch, 105, null, 0, 250);
@@ -227,6 +227,15 @@ async function init() {
     },
     onTrackMacroChange: (trackIdx, paramKey, val) => {
       sequencer.setTrackMacro(trackIdx, paramKey, val);
+      if (synth && sequencer.tracks[trackIdx]) {
+        const track = sequencer.tracks[trackIdx];
+        const pDef = STEP_VOICE_PARAMS.find((p) => p.key === paramKey);
+        if (pDef) {
+          const eff127 = applyMacroWeight(pDef.default127, val);
+          const realVal = pDef.toValue(eff127);
+          synth.setVoiceParam(track.id, paramKey, realVal);
+        }
+      }
     },
     onSaveProject: () => {
       const projectData = {
@@ -297,8 +306,9 @@ async function init() {
       }
     },
     onAuditionVoice: (trackId) => {
-      if (synth && ui.isSynthEnabled() && trackId !== "master") {
+      if (synth && trackId !== "master") {
         const trackIdx = sequencer.tracks.findIndex((t) => t.id === trackId);
+        const track = trackIdx !== -1 ? sequencer.tracks[trackIdx] : null;
         let auditionVoiceParams = null;
         let auditionVel = 105;
         if (trackIdx !== -1) {
@@ -310,7 +320,7 @@ async function init() {
           });
           auditionVel = applyMacroWeight(105, macros.velocity ?? 100);
         }
-        synth.trigger(trackId, auditionVel, ui.getProfileKey(), auditionVoiceParams);
+        synth.trigger(trackId, auditionVel, ui.getProfileKey(), auditionVoiceParams, 0, track);
       }
     },
     onPlayToggle: () => {
@@ -394,7 +404,7 @@ async function init() {
       const outName = midi.selectedOutput ? midi.selectedOutput.name : "nincs kimenet";
       ui.updateStrudelSnippet(outName, profileKey);
 
-      if (synth && ui.isSynthEnabled() && sequencer.tracks[0]) {
+      if (synth && sequencer.tracks[0]) {
         synth.trigger(sequencer.tracks[0].id, 120, profileKey, null, 0, sequencer.tracks[0]);
       }
     },
@@ -408,6 +418,7 @@ async function init() {
         const tr = sequencer.tracks.find(t => t.id === trackId);
         if (tr) ch.trackConfig = tr;
         synth.preloadActiveTracks(sequencer.tracks);
+        synth.auditionDrum(strudelKey, variation, trackId);
       }
       ui.renderMixer(sequencer.tracks, synth);
       ui.selectTrack(trackId);

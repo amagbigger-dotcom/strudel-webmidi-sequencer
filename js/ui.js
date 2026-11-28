@@ -53,7 +53,6 @@ export class SequencerUI {
     this.midiOutSelectEl = document.getElementById("midiOutSelect");
     this.midiInSelectEl = document.getElementById("midiInSelect");
     this.midiChannelEl = document.getElementById("midiChannel");
-    this.synthToggleEl = document.getElementById("synthToggle");
     this.midiStatusEl = document.getElementById("midiStatus");
 
     // 2. Szekvenszer rács és Sáv-specifikus fejléc vezérlők (Polyrhythm, Körhatár, Irány)
@@ -566,7 +565,8 @@ export class SequencerUI {
         const val = Math.max(0, Math.min(200, Number(e.target.value)));
         item.valEl.textContent = val === 100 ? "100% (Alap)" : (val === 200 ? "200% (Max)" : (val === 0 ? "0% (Min)" : `${val}%`));
         if (this.onTrackMacroChange && this.selectedTrackId && this.selectedTrackId !== "master") {
-          const trackIdx = this.tracks.findIndex((t) => t.id === this.selectedTrackId);
+          const allTracks = (this.sequencer && this.sequencer.tracks) || this.tracks;
+          const trackIdx = allTracks.findIndex((t) => t.id === this.selectedTrackId);
           if (trackIdx !== -1) {
             this.onTrackMacroChange(trackIdx, key, val);
             this.updateStrudelSnippet();
@@ -586,7 +586,8 @@ export class SequencerUI {
     if (this.resetVoiceBtnEl) {
       this.resetVoiceBtnEl.addEventListener("click", () => {
         if (!this.selectedTrackId || this.selectedTrackId === "master") return;
-        const trackIdx = this.tracks.findIndex((t) => t.id === this.selectedTrackId);
+        const allTracks = (this.sequencer && this.sequencer.tracks) || this.tracks;
+        const trackIdx = allTracks.findIndex((t) => t.id === this.selectedTrackId);
         if (trackIdx === -1) return;
         if (this.sequencer) {
           this.sequencer.resetTrackMacros(trackIdx);
@@ -667,7 +668,8 @@ export class SequencerUI {
       });
       return;
     }
-    const trackIdx = this.tracks.findIndex((t) => t.id === trackId);
+    const allTracks = (this.sequencer && this.sequencer.tracks) || this.tracks;
+    const trackIdx = allTracks.findIndex((t) => t.id === trackId);
     const macros = (trackIdx !== -1 && this.sequencer)
       ? this.sequencer.getTrackMacros(trackIdx)
       : { velocity: 100, tune: 100, decay: 100, tone: 100, snap: 100, attack: 100, character: 100 };
@@ -1072,6 +1074,13 @@ export class SequencerUI {
         }
         this.updateEfxParamControls(efxKey);
         this.updateEfxSyncVisibility(efxKey);
+        if (this.channelEfxDryWetEl && this.synth && this.selectedTrackId) {
+          const efx = this.synth.getChannelEfx(this.selectedTrackId);
+          this.channelEfxDryWetEl.value = efx.dryWet;
+          if (this.channelEfxDryWetValEl) {
+            this.channelEfxDryWetValEl.textContent = `${Math.round(efx.dryWet * 100)}%`;
+          }
+        }
         this.updateChannelStrudelCodeSnippet();
         this.updateStrudelSnippet();
       });
@@ -2590,6 +2599,13 @@ export class SequencerUI {
     const drumTracks = activeTracks.filter((t) => t.type !== "synth");
     const trackEntries = [];
 
+    let anySolo = false;
+    if (this.synth) {
+      for (const ch of this.synth.channels.values()) {
+        if (ch.soloed) { anySolo = true; break; }
+      }
+    }
+
     drumTracks.forEach((track, idx) => {
       const note = track.note || (36 + idx);
       const sound = track.sound || "bd";
@@ -2598,6 +2614,13 @@ export class SequencerUI {
 
       const ch = this.synth ? this.synth.getOrCreateChannel(track.id) : null;
       const pan = ch ? Math.round(((ch.pan + 1) / 2) * 100) / 100 : 0.5;
+
+      const dMuted = ch ? ch.muted : false;
+      const dSoloed = ch ? ch.soloed : false;
+      let dGain = ch ? ch.volume : 1.0;
+      if (dMuted || (anySolo && !dSoloed)) {
+        dGain = 0;
+      }
 
       const macros = this.sequencer ? this.sequencer.getTrackMacros(idx) : { tune: 100, decay: 100 };
       const tunePct = macros.tune !== undefined ? macros.tune : 100;
@@ -2656,7 +2679,7 @@ export class SequencerUI {
       }
 
       const extraStr = extraProps.length > 0 ? `, ${extraProps.join(", ")}` : "";
-      trackEntries.push(`  ${note}: { s: '${soundKey}', pan: ${pan}, decay: ${decay}, speed: ${speed}${extraStr} } /* ${cleanLabel} */`);
+      trackEntries.push(`  ${note}: { s: '${soundKey}', pan: ${pan}, decay: ${decay}, speed: ${speed}, gain: ${dGain}${extraStr} } /* ${cleanLabel} */`);
     });
 
     // Szintetizátorok (Synth 1, Synth 2, Synth 3) beállításai a Strudel kódhoz:
@@ -2670,6 +2693,13 @@ export class SequencerUI {
       const sRes = Number(sFilter.resonance || defaultRes).toFixed(1);
       const sPan = sCh ? Math.round(((sCh.pan + 1) / 2) * 100) / 100 : 0.5;
 
+      const sMuted = sCh ? sCh.muted : false;
+      const sSoloed = sCh ? sCh.soloed : false;
+      let sGain = sCh ? sCh.volume : 0.85;
+      if (sMuted || (anySolo && !sSoloed)) {
+        sGain = 0;
+      }
+
       const sEfx = sCh ? this.synth.getChannelEfx(synthId) : null;
       let efxChain = "";
       if (sEfx && sEfx.type !== "none" && sEfx.dryWet > 0.05) {
@@ -2681,14 +2711,15 @@ export class SequencerUI {
       }
 
       const chanCondition = synthId === "synth1"
-        ? "(v.midichan === 1 || v.midichan === 0 || (v.midichan === undefined && !(v.note in trackMap) && (v.note || 60) < 50))"
+        ? "(v.midichan === 1 || v.midichan === 0)"
         : (synthId === "synth2"
-          ? "(v.midichan === 2 || (v.midichan === undefined && !(v.note in trackMap) && (v.note || 60) >= 50 && (v.note || 60) < 70))"
-          : "(v.midichan === 3 || (v.midichan === undefined && !(v.note in trackMap) && (v.note || 60) >= 70))");
+          ? "v.midichan === 2"
+          : "v.midichan === 3");
 
       return `midi().filterValues(v => ${chanCondition})
         .sound('${sSound}')
         .pan(${sPan})
+        .gain(${sGain})
         .lpf(${sCutoff})
         .lpq(${sRes})
         .decay(0.35)${efxChain}`;
@@ -2729,7 +2760,8 @@ stack(
             s: t.s,
             pan: t.pan,
             decay: t.decay,
-            speed: t.speed
+            speed: t.speed,
+            gain: (v.velocity ? v.velocity : 1.0) * t.gain
           };
           if (t.lpf) out.lpf = t.lpf;
           if (t.hpf) out.hpf = t.hpf;
@@ -2843,6 +2875,6 @@ stack(
   }
 
   isSynthEnabled() {
-    return this.synthToggleEl ? this.synthToggleEl.checked : true;
+    return true;
   }
 }

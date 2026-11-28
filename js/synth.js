@@ -66,34 +66,82 @@ export class DrumSynth {
     return promise;
   }
 
-  playSample(audioBuffer, time, gainFactor, pitchRatio = 1.0, decayMod = 1.0, toneMod = 1.0, dest = null) {
+  playSample(audioBuffer, time, gainFactor, pitchRatio = 1.0, decayMod = 1.0, toneMod = 1.0, snapMod = 1.0, charMod = 1.0, attackTime = 0.003, dest = null) {
     if (!this.ctx || !audioBuffer || !dest) return;
 
     const source = this.ctx.createBufferSource();
     source.buffer = audioBuffer;
-    source.playbackRate.setValueAtTime(Math.max(0.1, Math.min(4.0, pitchRatio)), time);
+    const clampedPitch = Math.max(0.1, Math.min(4.0, pitchRatio));
+    source.playbackRate.setValueAtTime(clampedPitch, time);
+    source.playbackRate.value = clampedPitch;
+
+    const naturalDur = audioBuffer.duration / clampedPitch;
+    const effectiveDur = Math.max(0.04, naturalDur * Math.max(0.1, decayMod));
+    const att = Math.max(0.001, Math.min(0.08, attackTime || 0.003));
 
     const gainNode = this.ctx.createGain();
-    const dur = (audioBuffer.duration / Math.max(0.1, pitchRatio)) * Math.max(0.05, decayMod);
+    gainNode.gain.setValueAtTime(0.0001, time);
+    gainNode.gain.linearRampToValueAtTime(Math.max(0.001, gainFactor), time + att);
+    gainNode.gain.exponentialRampToValueAtTime(0.0001, time + effectiveDur);
 
-    gainNode.gain.setValueAtTime(Math.max(0.001, gainFactor), time);
-    if (decayMod < 0.98) {
-      gainNode.gain.exponentialRampToValueAtTime(0.0001, time + Math.max(0.02, dur));
+    // Tone modulation: lowpass if tone < 0.95, highshelf boost if tone > 1.05
+    let toneFilter = null;
+    if (toneMod < 0.95) {
+      toneFilter = this.ctx.createBiquadFilter();
+      toneFilter.type = "lowpass";
+      const cut = Math.max(250, Math.min(18000, 16000 * Math.pow(toneMod, 2)));
+      toneFilter.frequency.setValueAtTime(cut, time);
+    } else if (toneMod > 1.05) {
+      toneFilter = this.ctx.createBiquadFilter();
+      toneFilter.type = "highshelf";
+      toneFilter.frequency.setValueAtTime(3200, time);
+      toneFilter.gain.setValueAtTime(Math.min(18, (toneMod - 1.0) * 14), time);
     }
 
-    if (toneMod && Math.abs(toneMod - 1.0) > 0.05) {
-      const filter = this.ctx.createBiquadFilter();
-      filter.type = toneMod > 1.0 ? "highpass" : "lowpass";
-      filter.frequency.setValueAtTime(toneMod > 1.0 ? Math.min(8000, 300 * toneMod) : Math.max(200, 16000 * toneMod), time);
-      source.connect(filter);
-      filter.connect(gainNode);
-    } else {
-      source.connect(gainNode);
+    // Character modulation: subtle saturation
+    let shaperNode = null;
+    if (charMod > 1.05) {
+      shaperNode = this.ctx.createWaveShaper();
+      shaperNode.curve = this.makeDistortionCurve(Math.min(1.0, (charMod - 1.0) * 0.45));
     }
 
+    // Wire audio chain
+    let currentNode = source;
+    if (shaperNode) {
+      currentNode.connect(shaperNode);
+      currentNode = shaperNode;
+    }
+    if (toneFilter) {
+      currentNode.connect(toneFilter);
+      currentNode = toneFilter;
+    }
+    currentNode.connect(gainNode);
     gainNode.connect(dest);
+
+    // Snap modulation: transient attack click
+    if (snapMod > 1.05 && this.noiseBuffer) {
+      const click = this.ctx.createBufferSource();
+      click.buffer = this.noiseBuffer;
+      const cFilter = this.ctx.createBiquadFilter();
+      cFilter.type = "bandpass";
+      cFilter.frequency.setValueAtTime(3500, time);
+      cFilter.Q.setValueAtTime(3.0, time);
+
+      const cGain = this.ctx.createGain();
+      const clickLevel = Math.min(0.8, 0.4 * (snapMod - 1.0) * gainFactor);
+      cGain.gain.setValueAtTime(clickLevel, time);
+      cGain.gain.exponentialRampToValueAtTime(0.0001, time + 0.012);
+
+      click.connect(cFilter);
+      cFilter.connect(cGain);
+      cGain.connect(dest);
+
+      click.start(time);
+      click.stop(time + 0.02);
+    }
+
     source.start(time);
-    source.stop(time + Math.max(0.05, dur) + 0.05);
+    source.stop(time + effectiveDur + 0.05);
   }
 
   preloadActiveTracks(tracks) {
@@ -135,15 +183,23 @@ export class DrumSynth {
     if (this.ctx && this.ctx.state === "suspended") {
       await this.ctx.resume();
     }
-    const dest = this.masterInput || this.masterBus;
+    const ch = this.getOrCreateChannel(trackId);
+    const dest = ch ? ch.voiceInputNode : (this.masterInput || this.masterBus);
     const now = this.ctx ? this.ctx.currentTime : 0;
+    const vp = ch ? ch.voiceParams : { tune: 0, decay: 1.0, tone: 1.0, snap: 1.0, character: 1.0, attack: 0.003 };
+    const pitchRatio = Math.pow(2, (vp.tune || 0) / 12);
+    const decayMod = Math.max(0.1, vp.decay || 1.0);
+    const toneMod = Math.max(0.2, vp.tone || 1.0);
+    const snapMod = Math.max(0.0, vp.snap || 1.0);
+    const charMod = Math.max(0.0, vp.character !== undefined ? vp.character : 1.0);
+    const attackTime = Math.max(0.001, vp.attack || 0.003);
 
     // 1. Eredeti stúdió minőségű WAV hangminta lejátszása
     const sampleUrl = this.getSampleUrl(strudelKey, variation);
     if (sampleUrl) {
       const buffer = await this.loadSampleBuffer(sampleUrl);
       if (buffer) {
-        this.playSample(buffer, now, 1.0, 1.0, 1.0, 1.0, dest);
+        this.playSample(buffer, now, 1.0, pitchRatio, decayMod, toneMod, snapMod, charMod, attackTime, dest);
         return;
       }
     }
@@ -156,17 +212,17 @@ export class DrumSynth {
     }
 
     switch (soundKey) {
-      case "bd": this.playKick(now, 0.95, "tr808", 1.0, 1.0, 1.0, 1.0, 1.0, dest); break;
-      case "sd": this.playSnare(now, 0.95, "tr808", 1.0, 1.0, 1.0, 1.0, 1.0, dest); break;
-      case "hh": case "ch": this.playHiHat(now, 0.9, "tr808", false, 1.0, 1.0, 1.0, dest); break;
-      case "oh": this.playHiHat(now, 0.9, "tr808", true, 1.0, 1.0, 1.0, dest); break;
-      case "cp": this.playClap(now, 0.95, "tr808", 1.0, 1.0, 1.0, 1.0, dest); break;
-      case "lt": this.playTom(now, 0.9, 110, 1.0, dest); break;
-      case "ht": this.playTom(now, 0.9, 190, 1.0, dest); break;
-      case "rim": this.playRim(now, 0.9, 1.0, 1.0, dest); break;
-      case "cb": this.playCowbell(now, 0.9, 540, 1.0, dest); break;
-      case "cr": case "rd": this.playCymbal(now, 0.9, soundKey === "cr", 1.0, 1.0, dest); break;
-      default: this.playKick(now, 0.95, "tr808", 1.0, 1.0, 1.0, 1.0, 1.0, dest); break;
+      case "bd": this.playKick(now, 0.95, "tr808", pitchRatio, decayMod, toneMod, snapMod, charMod, dest); break;
+      case "sd": this.playSnare(now, 0.95, "tr808", pitchRatio, decayMod, toneMod, snapMod, charMod, dest); break;
+      case "hh": case "ch": this.playHiHat(now, 0.9, "tr808", false, pitchRatio, decayMod, toneMod, dest); break;
+      case "oh": this.playHiHat(now, 0.9, "tr808", true, pitchRatio, decayMod, toneMod, dest); break;
+      case "cp": this.playClap(now, 0.95, "tr808", pitchRatio, decayMod, toneMod, snapMod, dest); break;
+      case "lt": this.playTom(now, 0.9, 110 * pitchRatio, decayMod, dest); break;
+      case "ht": this.playTom(now, 0.9, 190 * pitchRatio, decayMod, dest); break;
+      case "rim": this.playRim(now, 0.9, pitchRatio, decayMod, dest); break;
+      case "cb": this.playCowbell(now, 0.9, 540 * pitchRatio, decayMod, dest); break;
+      case "cr": case "rd": this.playCymbal(now, 0.9, soundKey === "cr", decayMod, toneMod, dest); break;
+      default: this.playKick(now, 0.95, "tr808", pitchRatio, decayMod, toneMod, snapMod, charMod, dest); break;
     }
   }
 
@@ -243,6 +299,7 @@ export class DrumSynth {
       eqHigh.connect(efxInput);
       efxInput.connect(dryGain);
       dryGain.connect(efxOutput);
+      wetGain.connect(efxOutput);
 
       let panner = null;
       if (this.ctx.createStereoPanner) {
@@ -378,6 +435,7 @@ export class DrumSynth {
     eqHigh.connect(efxInput);
     efxInput.connect(dryGain);
     dryGain.connect(efxOutput);
+    wetGain.connect(efxOutput);
 
     // 3. Stereo Panner
     let panner = null;
@@ -505,18 +563,75 @@ export class DrumSynth {
 
   // --- 3-Band Equalizer Controls ---
   setChannelEq(trackId, band, gainDb, freq, q) {
+    this.ensureContext();
     const ch = this.getOrCreateChannel(trackId);
-    const now = this.ctx.currentTime;
+    const now = this.ctx ? this.ctx.currentTime : 0;
     if (band === "low") {
-      if (gainDb !== undefined && gainDb !== null) ch.eq.low.gain.setValueAtTime(Number(gainDb), now);
-      if (freq !== undefined && freq !== null) ch.eq.low.frequency.setValueAtTime(Number(freq), now);
+      if (gainDb !== undefined && gainDb !== null) {
+        if (this.ctx) {
+          try {
+            ch.eq.low.gain.cancelScheduledValues(now);
+            ch.eq.low.gain.setValueAtTime(Number(gainDb), now);
+          } catch (_) {}
+        }
+        ch.eq.low.gain.value = Number(gainDb);
+      }
+      if (freq !== undefined && freq !== null) {
+        if (this.ctx) {
+          try {
+            ch.eq.low.frequency.cancelScheduledValues(now);
+            ch.eq.low.frequency.setValueAtTime(Number(freq), now);
+          } catch (_) {}
+        }
+        ch.eq.low.frequency.value = Number(freq);
+      }
     } else if (band === "mid") {
-      if (gainDb !== undefined && gainDb !== null) ch.eq.mid.gain.setValueAtTime(Number(gainDb), now);
-      if (freq !== undefined && freq !== null) ch.eq.mid.frequency.setValueAtTime(Number(freq), now);
-      if (q !== undefined && q !== null) ch.eq.mid.Q.setValueAtTime(Number(q), now);
+      if (gainDb !== undefined && gainDb !== null) {
+        if (this.ctx) {
+          try {
+            ch.eq.mid.gain.cancelScheduledValues(now);
+            ch.eq.mid.gain.setValueAtTime(Number(gainDb), now);
+          } catch (_) {}
+        }
+        ch.eq.mid.gain.value = Number(gainDb);
+      }
+      if (freq !== undefined && freq !== null) {
+        if (this.ctx) {
+          try {
+            ch.eq.mid.frequency.cancelScheduledValues(now);
+            ch.eq.mid.frequency.setValueAtTime(Number(freq), now);
+          } catch (_) {}
+        }
+        ch.eq.mid.frequency.value = Number(freq);
+      }
+      if (q !== undefined && q !== null) {
+        if (this.ctx) {
+          try {
+            ch.eq.mid.Q.cancelScheduledValues(now);
+            ch.eq.mid.Q.setValueAtTime(Number(q), now);
+          } catch (_) {}
+        }
+        ch.eq.mid.Q.value = Number(q);
+      }
     } else if (band === "high") {
-      if (gainDb !== undefined && gainDb !== null) ch.eq.high.gain.setValueAtTime(Number(gainDb), now);
-      if (freq !== undefined && freq !== null) ch.eq.high.frequency.setValueAtTime(Number(freq), now);
+      if (gainDb !== undefined && gainDb !== null) {
+        if (this.ctx) {
+          try {
+            ch.eq.high.gain.cancelScheduledValues(now);
+            ch.eq.high.gain.setValueAtTime(Number(gainDb), now);
+          } catch (_) {}
+        }
+        ch.eq.high.gain.value = Number(gainDb);
+      }
+      if (freq !== undefined && freq !== null) {
+        if (this.ctx) {
+          try {
+            ch.eq.high.frequency.cancelScheduledValues(now);
+            ch.eq.high.frequency.setValueAtTime(Number(freq), now);
+          } catch (_) {}
+        }
+        ch.eq.high.frequency.value = Number(freq);
+      }
     }
   }
 
@@ -535,6 +650,7 @@ export class DrumSynth {
 
   // --- Channel Insert Strudel EFX Routing ---
   setChannelEfxType(trackId, type) {
+    this.ensureContext();
     const ch = this.getOrCreateChannel(trackId);
     if (ch.efx.type === type) return;
 
@@ -545,10 +661,14 @@ export class DrumSynth {
     ch.efx.activeNodes = [];
 
     ch.efx.type = type;
+    if (type !== "none" && ch.efx.dryWet < 0.05) {
+      ch.efx.dryWet = (type === "reverb" || type === "delay") ? 0.35 : 1.0;
+    }
     this.buildChannelEfxChain(ch);
   }
 
   setChannelEfxParams(trackId, { dryWet, param1, param2, tempoSync, syncDivision }) {
+    this.ensureContext();
     const ch = this.getOrCreateChannel(trackId);
     if (dryWet !== undefined) ch.efx.dryWet = Math.max(0, Math.min(1, Number(dryWet)));
     if (param1 !== undefined) ch.efx.param1 = Math.max(0, Math.min(1, Number(param1)));
@@ -557,9 +677,17 @@ export class DrumSynth {
     if (syncDivision !== undefined) ch.efx.syncDivision = String(syncDivision);
 
     // Update Dry/Wet crossfade
-    const now = this.ctx.currentTime;
-    ch.efx.wetGain.gain.setValueAtTime(ch.efx.dryWet, now);
-    ch.efx.dryGain.gain.setValueAtTime(1.0 - ch.efx.dryWet, now);
+    const now = this.ctx ? this.ctx.currentTime : 0;
+    if (this.ctx) {
+      try {
+        ch.efx.wetGain.gain.cancelScheduledValues(now);
+        ch.efx.wetGain.gain.setValueAtTime(ch.efx.dryWet, now);
+        ch.efx.dryGain.gain.cancelScheduledValues(now);
+        ch.efx.dryGain.gain.setValueAtTime(1.0 - ch.efx.dryWet, now);
+      } catch (_) {}
+    }
+    ch.efx.wetGain.gain.value = ch.efx.dryWet;
+    ch.efx.dryGain.gain.value = 1.0 - ch.efx.dryWet;
 
     this.updateChannelEfxNodeParams(ch);
   }
@@ -577,17 +705,30 @@ export class DrumSynth {
   }
 
   buildChannelEfxChain(ch) {
-    const now = this.ctx.currentTime;
+    this.ensureContext();
+    const now = this.ctx ? this.ctx.currentTime : 0;
     const type = ch.efx.type;
 
     if (type === "none") {
-      ch.efx.wetGain.gain.setValueAtTime(0, now);
-      ch.efx.dryGain.gain.setValueAtTime(1, now);
+      if (this.ctx) {
+        try {
+          ch.efx.wetGain.gain.setValueAtTime(0, now);
+          ch.efx.dryGain.gain.setValueAtTime(1, now);
+        } catch (_) {}
+      }
+      ch.efx.wetGain.gain.value = 0;
+      ch.efx.dryGain.gain.value = 1;
       return;
     }
 
-    // Connect wet branch
-    ch.efx.wetGain.connect(ch.efx.output);
+    if (this.ctx) {
+      try {
+        ch.efx.wetGain.gain.setValueAtTime(ch.efx.dryWet, now);
+        ch.efx.dryGain.gain.setValueAtTime(1.0 - ch.efx.dryWet, now);
+      } catch (_) {}
+    }
+    ch.efx.wetGain.gain.value = ch.efx.dryWet;
+    ch.efx.dryGain.gain.value = 1.0 - ch.efx.dryWet;
 
     switch (type) {
       case "lpf": {
@@ -822,38 +963,55 @@ export class DrumSynth {
     return ch.soloed;
   }
 
+  isAnyTrackSoloed() {
+    for (const ch of this.channels.values()) {
+      if (ch.soloed) return true;
+    }
+    return false;
+  }
+
   // --- Mixer Fader, Pan & Mute/Solo Controls ---
   setTrackVolume(trackId, vol) {
+    this.ensureContext();
     const ch = this.getOrCreateChannel(trackId);
     ch.volume = Math.max(0, Math.min(1.5, Number(vol)));
     this.updateChannelGains();
   }
 
   setTrackPan(trackId, pan) {
+    this.ensureContext();
     const ch = this.getOrCreateChannel(trackId);
     ch.pan = Math.max(-1, Math.min(1, Number(pan)));
     if (ch.panner) {
-      ch.panner.pan.setValueAtTime(ch.pan, this.ctx.currentTime);
+      const now = this.ctx ? this.ctx.currentTime : 0;
+      if (this.ctx) {
+        try {
+          ch.panner.pan.cancelScheduledValues(now);
+          ch.panner.pan.setValueAtTime(ch.pan, now);
+        } catch (_) {}
+      }
+      ch.panner.pan.value = ch.pan;
     }
   }
 
   setTrackMute(trackId, isMuted) {
+    this.ensureContext();
     const ch = this.getOrCreateChannel(trackId);
     ch.muted = Boolean(isMuted);
     this.updateChannelGains();
   }
 
   setTrackSolo(trackId, isSoloed) {
+    this.ensureContext();
     const ch = this.getOrCreateChannel(trackId);
     ch.soloed = Boolean(isSoloed);
     this.updateChannelGains();
   }
 
   updateChannelGains() {
-    let anySolo = false;
-    for (const ch of this.channels.values()) {
-      if (ch.soloed) { anySolo = true; break; }
-    }
+    this.ensureContext();
+    const anySolo = this.isAnyTrackSoloed();
+    const now = this.ctx ? this.ctx.currentTime : 0;
 
     for (const ch of this.channels.values()) {
       let active = true;
@@ -861,14 +1019,28 @@ export class DrumSynth {
       if (anySolo && !ch.soloed) active = false;
 
       const targetGain = active ? ch.volume : 0;
-      ch.fader.gain.setValueAtTime(targetGain, this.ctx.currentTime);
+      if (ch.fader && ch.fader.gain) {
+        if (this.ctx) {
+          try {
+            ch.fader.gain.cancelScheduledValues(now);
+            ch.fader.gain.setValueAtTime(targetGain, now);
+          } catch (_) {}
+        }
+        ch.fader.gain.value = targetGain;
+      }
     }
 
     // Master bus kimeneti fader és némítás érvényesítése
     if (this.masterChannel && this.masterChannel.fader) {
       const mActive = !this.masterChannel.muted;
       const mTarget = mActive ? this.masterChannel.volume : 0;
-      this.masterChannel.fader.gain.setValueAtTime(mTarget, this.ctx.currentTime);
+      if (this.ctx) {
+        try {
+          this.masterChannel.fader.gain.cancelScheduledValues(now);
+          this.masterChannel.fader.gain.setValueAtTime(mTarget, now);
+        } catch (_) {}
+      }
+      this.masterChannel.fader.gain.value = mTarget;
     }
   }
 
@@ -938,6 +1110,8 @@ export class DrumSynth {
     if (!this.ctx) return;
     const ch = this.getOrCreateChannel(trackId);
     if (!ch || !ch.isSynth) return;
+    if (ch.muted) return;
+    if (this.isAnyTrackSoloed() && !ch.soloed) return;
 
     const arp = ch.arpeggiator;
     const audioStartTime = this.ctx.currentTime + Math.max(0, delaySec || 0);
@@ -996,6 +1170,8 @@ export class DrumSynth {
   // --- Szintetizátor Hanggenerátor (TB-303, Juno, DX7, Chiptune, Pluck) ---
   playSynthVoice(ch, midiNote, velocity, stepParams, time, durationSec) {
     if (!this.ctx) return;
+    if (ch.muted) return;
+    if (this.isAnyTrackSoloed() && !ch.soloed) return;
     const gainFactor = Math.max(0.01, Math.min(1.0, velocity / 127));
     const model = ch.synthParams;
     const filter = ch.filter;
@@ -1177,9 +1353,13 @@ export class DrumSynth {
   trigger(trackId, velocity = 95, profileKey = "tr808", stepVoiceParams = null, delaySec = 0, track = null) {
     this.ensureContext();
     if (!this.ctx) return;
+    const ch = this.getOrCreateChannel(trackId);
+    if (!ch) return;
+    if (ch.muted) return;
+    if (this.isAnyTrackSoloed() && !ch.soloed) return;
+
     const gainFactor = Math.max(0.01, Math.min(1.0, velocity / 127));
     const now = this.ctx.currentTime + Math.max(0, delaySec || 0);
-    const ch = this.getOrCreateChannel(trackId);
 
     const vp = stepVoiceParams ? { ...ch.voiceParams, ...stepVoiceParams } : ch.voiceParams;
     const pitchRatio = Math.pow(2, (vp.tune || 0) / 12);
@@ -1199,13 +1379,13 @@ export class DrumSynth {
     if (sampleUrl) {
       const buffer = this.sampleBuffers.get(sampleUrl);
       if (buffer) {
-        this.playSample(buffer, now, gainFactor, pitchRatio, decayMod, toneMod, dest);
+        this.playSample(buffer, now, gainFactor, pitchRatio, decayMod, toneMod, snapMod, charMod, attackTime, dest);
         return;
       } else {
         // Ha még nincs a memóriában, aszinkron betöltjük és azonnal lejátsszuk
         this.loadSampleBuffer(sampleUrl).then((buf) => {
           if (buf) {
-            this.playSample(buf, this.ctx.currentTime, gainFactor, pitchRatio, decayMod, toneMod, dest);
+            this.playSample(buf, this.ctx.currentTime, gainFactor, pitchRatio, decayMod, toneMod, snapMod, charMod, attackTime, dest);
           }
         });
         return;
