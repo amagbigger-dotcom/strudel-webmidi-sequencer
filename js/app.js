@@ -86,7 +86,7 @@ function onStepTrigger(stepEvents, globalStep, stepDurationMs) {
         if (ev.track.type === "synth") {
           // Szintetizátor csatorna (synth1, synth2, synth3)
           const synthNote = ev.note || ev.track.defaultNote || 60;
-          const synthChannel = ev.track.midiChannel || 1;
+          const synthChannel = ev.track.midiChannel !== undefined ? ev.track.midiChannel : (ev.track.id === "synth1" ? 0 : (ev.track.id === "synth2" ? 1 : 2));
 
           // 1. WebMIDI kimenet synth MIDI csatornán (Pan CC 10 + skálázott velocity)
           setTimeout(() => {
@@ -100,10 +100,11 @@ function onStepTrigger(stepEvents, globalStep, stepDurationMs) {
             synth.triggerSynth(ev.track.id, synthNote, effectiveVelocity, ev.voiceParams, triggerDelayMs / 1000, stepDurationMs);
           }
         } else {
-          // Dob csatorna
+          // Dob csatorna - Fixen MIDI Channel 10 (0-indexed 9)
+          const drumChannel = ev.track.midiChannel !== undefined ? ev.track.midiChannel : 9;
           // 1. WebMIDI kimenet a fader szerinti skálázott velocity-vel
           setTimeout(() => {
-            midi.sendNote(ev.track.note, effectiveVelocity, channel, Math.min(120, stepDurationMs * 0.7));
+            midi.sendNote(ev.track.note, effectiveVelocity, drumChannel, Math.min(120, stepDurationMs * 0.7));
           }, triggerDelayMs);
 
           // 2. Beépített dobhang szintetizátor (Mixer sávon és Master Buson át)
@@ -371,14 +372,29 @@ async function init() {
           ui.setChannel(profile.defaultChannel);
         }
         sequencer.setTracks(profile.tracks);
+
+        // Frissítjük a synth channels belső track referenciáit és strudelKey értékeit:
+        if (synth) {
+          sequencer.tracks.forEach((t) => {
+            const ch = synth.getOrCreateChannel(t.id);
+            ch.trackConfig = t;
+            ch.strudelKey = t.strudelKey;
+            ch.variation = t.variation || 0;
+          });
+          synth.preloadActiveTracks(sequencer.tracks);
+        }
+
         ui.renderGrid(sequencer.pattern, sequencer.tracks, sequencer.currentPage, sequencer.tracks[0]?.id, sequencer.probabilities, sequencer);
         ui.renderMixer(sequencer.tracks, synth);
         ui.selectTrack(ui.selectedTrackId || sequencer.tracks[0]?.id);
       }
       updateStatusDisplay();
 
+      // KÖTELEZŐ: Strudel Snippet azonnali frissítése az új dobgéphez!
+      const outName = midi.selectedOutput ? midi.selectedOutput.name : "nincs kimenet";
+      ui.updateStrudelSnippet(outName, profileKey);
+
       if (synth && ui.isSynthEnabled() && sequencer.tracks[0]) {
-        synth.preloadActiveTracks(sequencer.tracks);
         synth.trigger(sequencer.tracks[0].id, 120, profileKey, null, 0, sequencer.tracks[0]);
       }
     },
@@ -386,6 +402,11 @@ async function init() {
     onTrackSoundChange: (trackId, machineId, soundId, variation, strudelKey, label) => {
       sequencer.updateTrackSound(trackId, machineId, soundId, variation, strudelKey, label);
       if (synth) {
+        const ch = synth.getOrCreateChannel(trackId);
+        ch.strudelKey = strudelKey;
+        ch.variation = variation;
+        const tr = sequencer.tracks.find(t => t.id === trackId);
+        if (tr) ch.trackConfig = tr;
         synth.preloadActiveTracks(sequencer.tracks);
       }
       ui.renderMixer(sequencer.tracks, synth);

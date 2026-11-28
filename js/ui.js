@@ -434,6 +434,9 @@ export class SequencerUI {
         const mObj = DRUM_MACHINES_MAP[machineId] || DRUM_CATALOG[0];
         if (!mObj || !this.selectedTrackId) return;
 
+        const curTrack = this.sequencer ? this.sequencer.tracks.find(t => t.id === this.selectedTrackId) : null;
+        const curSound = curTrack ? curTrack.sound : "bd";
+
         // Hangtípus választó újratöltése a gép elérhető hangjaival
         if (this.trackSoundSelectEl) {
           this.trackSoundSelectEl.innerHTML = "";
@@ -445,9 +448,19 @@ export class SequencerUI {
           });
         }
 
-        const firstSound = mObj.sounds[0];
-        const soundId = firstSound ? firstSound.id : "bd";
-        const variationsCount = firstSound ? firstSound.variations : 1;
+        // MEGŐRIZZÜK a sáv hangtípusát (pl. Snare -> Snare maradjon az új gépben is!)
+        let matchedSound = mObj.sounds.find((s) => s.id === curSound);
+        if (!matchedSound && mObj.sounds.length > 0) {
+          const prefix = curSound.slice(0, 2);
+          matchedSound = mObj.sounds.find((s) => s.id.startsWith(prefix)) || mObj.sounds[0];
+        }
+
+        const soundId = matchedSound ? matchedSound.id : (mObj.sounds[0] ? mObj.sounds[0].id : "bd");
+        const variationsCount = matchedSound ? matchedSound.variations : 1;
+
+        if (this.trackSoundSelectEl) {
+          this.trackSoundSelectEl.value = soundId;
+        }
 
         // Variáció választó újratöltése
         if (this.trackVariationSelectEl) {
@@ -461,8 +474,8 @@ export class SequencerUI {
           this.trackVariationSelectEl.value = 0;
         }
 
-        const strudelKey = firstSound ? firstSound.strudelKey : `${machineId}_${soundId}`;
-        const cleanSoundName = firstSound ? firstSound.label.split("(")[0].trim() : soundId.toUpperCase();
+        const strudelKey = matchedSound ? matchedSound.strudelKey : `${machineId}_${soundId}`;
+        const cleanSoundName = matchedSound ? matchedSound.label.split("(")[0].trim() : soundId.toUpperCase();
         const slotPrefix = this.selectedTrackId.replace("drum", "D");
         const newLabel = `${slotPrefix}: ${cleanSoundName}`;
 
@@ -982,6 +995,7 @@ export class SequencerUI {
           if (this.synth && this.selectedTrackId) {
             this.synth.setChannelEq(this.selectedTrackId, band, val, null);
           }
+          this.updateStrudelSnippet();
         });
       }
       if (freqSlider && freqValEl) {
@@ -991,6 +1005,7 @@ export class SequencerUI {
           if (this.synth && this.selectedTrackId) {
             this.synth.setChannelEq(this.selectedTrackId, band, null, val);
           }
+          this.updateStrudelSnippet();
         });
       }
     };
@@ -1006,6 +1021,7 @@ export class SequencerUI {
         this.synth.setChannelEq(this.selectedTrackId, "mid", 0, 1200);
         this.synth.setChannelEq(this.selectedTrackId, "high", 0, 6500);
         this.loadEqParamsToInspector(this.selectedTrackId);
+        this.updateStrudelSnippet();
       });
     }
   }
@@ -1057,6 +1073,7 @@ export class SequencerUI {
         this.updateEfxParamControls(efxKey);
         this.updateEfxSyncVisibility(efxKey);
         this.updateChannelStrudelCodeSnippet();
+        this.updateStrudelSnippet();
       });
     }
 
@@ -1077,6 +1094,7 @@ export class SequencerUI {
           this.synth.setChannelEfxParams(this.selectedTrackId, { syncDivision: divId });
         }
         this.updateChannelStrudelCodeSnippet();
+        this.updateStrudelSnippet();
       });
     }
 
@@ -1095,6 +1113,7 @@ export class SequencerUI {
 
         this.synth.setChannelEfxParams(this.selectedTrackId, { tempoSync: newSync });
         this.updateChannelStrudelCodeSnippet();
+        this.updateStrudelSnippet();
       });
     }
 
@@ -1107,6 +1126,7 @@ export class SequencerUI {
           this.synth.setChannelEfxParams(this.selectedTrackId, { dryWet: val });
         }
         this.updateChannelStrudelCodeSnippet();
+        this.updateStrudelSnippet();
       });
     }
 
@@ -1120,6 +1140,7 @@ export class SequencerUI {
           this.synth.setChannelEfxParams(this.selectedTrackId, { param1: norm });
         }
         this.updateChannelStrudelCodeSnippet();
+        this.updateStrudelSnippet();
       });
     }
 
@@ -1133,6 +1154,7 @@ export class SequencerUI {
           this.synth.setChannelEfxParams(this.selectedTrackId, { param2: norm });
         }
         this.updateChannelStrudelCodeSnippet();
+        this.updateStrudelSnippet();
       });
     }
   }
@@ -2589,42 +2611,148 @@ export class SequencerUI {
 
       const soundKey = track.strudelKey || (bank ? `${bank}_${sound}` : sound);
       const cleanLabel = (track.label || track.name || track.id).replace(/['"\\]/g, "");
-      trackEntries.push(`  ${note}: { s: '${soundKey}', pan: ${pan}, decay: ${decay}, speed: ${speed} } /* ${cleanLabel} */`);
+
+      // 3-Sávos Equalizer és Insert EFX beillesztése a sáv beállításai közé:
+      const eq = ch ? this.synth.getChannelEq(track.id) : null;
+      const efx = ch ? this.synth.getChannelEfx(track.id) : null;
+      const extraProps = [];
+
+      if (eq) {
+        if (eq.highGain < -1.0) {
+          const lpfCutoff = Math.round(Math.max(600, eq.highFreq * Math.pow(10, eq.highGain / 30)));
+          extraProps.push(`lpf: ${lpfCutoff}`);
+        }
+        if (eq.lowGain < -1.0) {
+          const hpfCutoff = Math.round(Math.min(800, eq.lowFreq * Math.pow(10, Math.abs(eq.lowGain) / 20)));
+          extraProps.push(`hpf: ${hpfCutoff}`);
+        }
+      }
+
+      if (efx && efx.type !== "none" && efx.dryWet > 0.05) {
+        const wet = Math.round(efx.dryWet * 100) / 100;
+        switch (efx.type) {
+          case "lpf":
+            extraProps.push(`lpf: ${Math.round(100 + Math.pow(efx.param1, 2) * 15900)}`);
+            break;
+          case "hpf":
+            extraProps.push(`hpf: ${Math.round(40 + Math.pow(efx.param1, 2) * 5960)}`);
+            break;
+          case "bpf":
+            extraProps.push(`bpf: ${Math.round(200 + Math.pow(efx.param1, 2) * 7800)}`);
+            break;
+          case "reverb":
+            extraProps.push(`room: ${wet}`);
+            break;
+          case "delay":
+            extraProps.push(`delay: ${wet}`);
+            break;
+          case "distort":
+            extraProps.push(`distort: ${Math.round((efx.param1 * 2) * 10) / 10}`);
+            break;
+          case "crush":
+            extraProps.push(`crush: ${Math.round(2 + efx.param1 * 14)}`);
+            break;
+        }
+      }
+
+      const extraStr = extraProps.length > 0 ? `, ${extraProps.join(", ")}` : "";
+      trackEntries.push(`  ${note}: { s: '${soundKey}', pan: ${pan}, decay: ${decay}, speed: ${speed}${extraStr} } /* ${cleanLabel} */`);
     });
 
-    const fullSnippet = `// === B166-sequenc-ER -> Strudel Live Bridge ===
+    // Szintetizátorok (Synth 1, Synth 2, Synth 3) beállításai a Strudel kódhoz:
+    const buildSynthChain = (synthId, defaultSound, defaultCutoff, defaultRes) => {
+      const sCh = this.synth ? this.synth.getOrCreateChannel(synthId) : null;
+      const sSettings = this.synth ? this.synth.getSynthSettings(synthId) : null;
+      const sFilter = sCh ? sCh.filter : { cutoff: defaultCutoff, resonance: defaultRes };
+      const sModelKey = sSettings ? sSettings.modelKey : (synthId === "synth1" ? "acid303" : (synthId === "synth2" ? "juno" : "pluck"));
+      const sSound = sModelKey === "juno" ? "triangle" : (sModelKey === "pluck" ? "sine" : "sawtooth");
+      const sCutoff = Math.round(sFilter.cutoff || defaultCutoff);
+      const sRes = Number(sFilter.resonance || defaultRes).toFixed(1);
+      const sPan = sCh ? Math.round(((sCh.pan + 1) / 2) * 100) / 100 : 0.5;
+
+      const sEfx = sCh ? this.synth.getChannelEfx(synthId) : null;
+      let efxChain = "";
+      if (sEfx && sEfx.type !== "none" && sEfx.dryWet > 0.05) {
+        const wet = Math.round(sEfx.dryWet * 100) / 100;
+        if (sEfx.type === "reverb") efxChain += `\n        .room(${wet})`;
+        if (sEfx.type === "delay") efxChain += `\n        .delay(${wet})`;
+        if (sEfx.type === "distort") efxChain += `\n        .distort(${Math.round((sEfx.param1 * 2) * 10) / 10})`;
+        if (sEfx.type === "crush") efxChain += `\n        .crush(${Math.round(2 + sEfx.param1 * 14)})`;
+      }
+
+      const chanCondition = synthId === "synth1"
+        ? "(v.midichan === 1 || v.midichan === 0 || (v.midichan === undefined && !(v.note in trackMap) && (v.note || 60) < 50))"
+        : (synthId === "synth2"
+          ? "(v.midichan === 2 || (v.midichan === undefined && !(v.note in trackMap) && (v.note || 60) >= 50 && (v.note || 60) < 70))"
+          : "(v.midichan === 3 || (v.midichan === undefined && !(v.note in trackMap) && (v.note || 60) >= 70))");
+
+      return `midi().filterValues(v => ${chanCondition})
+        .sound('${sSound}')
+        .pan(${sPan})
+        .lpf(${sCutoff})
+        .lpq(${sRes})
+        .decay(0.35)${efxChain}`;
+    };
+
+    const synth1Chain = buildSynthChain("synth1", "sawtooth", 1200, 4.0);
+    const synth2Chain = buildSynthChain("synth2", "triangle", 3000, 2.0);
+    const synth3Chain = buildSynthChain("synth3", "sine", 2000, 1.5);
+
+    // Master Bus EFX lánc
+    const mEfx = this.synth ? this.synth.getChannelEfx("master") : null;
+    let masterChain = "";
+    if (mEfx && mEfx.type !== "none" && mEfx.dryWet > 0.05) {
+      const wet = Math.round(mEfx.dryWet * 100) / 100;
+      if (mEfx.type === "reverb") masterChain = `\n  .room(${wet})`;
+      if (mEfx.type === "delay") masterChain = `\n  .delay(${wet})`;
+      if (mEfx.type === "distort") masterChain = `\n  .distort(${Math.round((mEfx.param1 * 2) * 10) / 10})`;
+      if (mEfx.type === "lpf") masterChain = `\n  .lpf(${Math.round(100 + Math.pow(mEfx.param1, 2) * 15900)})`;
+    }
+
+    const fullSnippet = `// === B166-sequenc-ER -> Strudel Live Studio ===
 // 1. Illeszd be a strudel.cc szerkesztojebe
 // 2. Nyomj Ctrl+Enter-t a lejatszashoz!
 const midi = await midikeys('${cleanPort}');
 
-// Sávonkénti egyedi dobgép modellek, panoráma, lecsengés és hangolás:
+// Sávonkénti egyedi dobgép modellek, panoráma, lecsengés, hangolás, EQ és EFX:
 const trackMap = {
 ${trackEntries.join(",\n")}
 };
 
 stack(
-  // 🥁 Dob sávok egyedi dobgép mintákkal, panorámával és hangolással:
-  midi().filterValues(v => v.note in trackMap)
+  // 🥁 Dob sávok (MIDI Channel 10):
+  midi().filterValues(v => (v.midichan === 10 || v.midichan === 9 || v.midichan === undefined) && (v.note in trackMap))
         .withValue(v => {
           const t = trackMap[v.note];
-          return {
+          const out = {
             ...v,
             s: t.s,
             pan: t.pan,
             decay: t.decay,
             speed: t.speed
           };
+          if (t.lpf) out.lpf = t.lpf;
+          if (t.hpf) out.hpf = t.hpf;
+          if (t.bpf) out.bpf = t.bpf;
+          if (t.room) out.room = t.room;
+          if (t.delay) out.delay = t.delay;
+          if (t.distort) out.distort = t.distort;
+          if (t.crush) out.crush = t.crush;
+          return out;
         }),
 
-  // 🎹 Szintetizátor sávok (Synth 1, Synth 2, Synth 3 dallamok):
-  midi().filterValues(v => !(v.note in trackMap))
-        .sound('sawtooth')
-        .lpf(1800)
-        .decay(0.35)
-)`;
+  // 🎹 Synth 1: Acid Bass (MIDI Channel 1):
+  ${synth1Chain},
+
+  // 🎹 Synth 2: Poly Lead (MIDI Channel 2):
+  ${synth2Chain},
+
+  // 🎹 Synth 3: Pluck Pad (MIDI Channel 3):
+  ${synth3Chain}
+)${masterChain}`;
 
     this.strudelFullSnippet = fullSnippet;
-    this.strudelMiniSnippetEl.textContent = `const m = await midikeys('${cleanPort}'); stack(m().filterValues(v => v.note in trackMap).withValue(v => ({ ...v, s: trackMap[v.note].s, pan: trackMap[v.note].pan }))...)`;
+    this.strudelMiniSnippetEl.textContent = `const m = await midikeys('${cleanPort}'); stack(m().filterValues(v => v.note in trackMap).withValue(...), synth1, synth2, synth3)...`;
   }
 
   populateDrumMachines(profiles, selectedKey = "tr808") {
