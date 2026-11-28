@@ -2,7 +2,7 @@
 
 * **Legutolsó stabil mérföldkő:** Build #35 (Sync Offset / Phase Align Nudge Vezérlő & Valós Idejű Latency Kompenzáció)
 * **Dátum:** 2026. november 28. 21:25
-* **Telepített / Futtatható bináris:** `c:\gitrepo\strudel-webmidi-sequencer\B166-sequenc-ER.exe` (7 706 556 bájt)
+* **Telepített / Futtatható bináris:** `c:\gitrepo\strudel-webmidi-sequencer\B166-sequenc-ER.exe` és `C:\Users\B166ER\Desktop\B166-sequenc-ER.exe` (7 706 556 bájt, frissítve az Asztalon is)
 * **Környezet:** Windows x64, Python 3 HTTP szerver (8000-es port), WebMIDI API, Web Audio API, Chromium böngésző app-módban (`--app=http://localhost:8000`).
 
 ---
