@@ -30,16 +30,14 @@ function updateStatusDisplay() {
   ui.updateStrudelSnippet(outName, profile);
 }
 
-function onStepTrigger(stepEvents, globalStep, stepDurationMs) {
+function onStepTrigger(stepEvents, globalStep, stepDurationMs, targetAudioTime = null) {
   const channel = ui.getChannel();
   const synthEnabled = ui.isSynthEnabled();
   const profileKey = ui.getProfileKey();
-  const BASE_LOOKAHEAD_MS = 65;
 
   // 1. Master Némítás (Mute) vizsgálata: ha a Master Mute aktív, semmi sem küldhető és nem szólalhat meg
   const isMasterMuted = synth ? synth.getTrackMute("master") : false;
   if (isMasterMuted) {
-    ui.updatePlayhead(stepEvents, globalStep, true);
     return;
   }
 
@@ -55,6 +53,9 @@ function onStepTrigger(stepEvents, globalStep, stepDurationMs) {
   }
 
   const masterVol = synth && synth.masterChannel ? synth.masterChannel.volume : 1.0;
+  const audioCtx = synth ? synth.ctx : null;
+  const currentAudioTime = audioCtx ? audioCtx.currentTime : (performance.now() / 1000);
+  const baseTime = (typeof targetAudioTime === "number" && targetAudioTime > 0) ? targetAudioTime : currentAudioTime;
 
   // Minden sáv hangjának megszólaltatása a saját lejátszófeje, valószínűsége és microtiming-ja alapján
   if (Array.isArray(stepEvents)) {
@@ -81,7 +82,12 @@ function onStepTrigger(stepEvents, globalStep, stepDurationMs) {
         const trackPan = ch ? ch.pan : 0; // -1 (bal) .. 0 (közép) .. +1 (jobb)
 
         const offsetMs = ev.offsetMs || 0;
-        const triggerDelayMs = Math.max(0, BASE_LOOKAHEAD_MS + offsetMs);
+        const offsetSec = offsetMs / 1000;
+        const exactAudioTime = Math.max(currentAudioTime, baseTime + offsetSec);
+
+        // WebMIDI natív mikro-másodperces hardveres timestamp (zéró setTimeout jitter!):
+        const deltaSec = exactAudioTime - currentAudioTime;
+        const midiTimestamp = performance.now() + Math.max(0, deltaSec * 1000);
 
         if (ev.track.type === "synth") {
           // Szintetizátor csatorna (synth1, synth2, synth3)
@@ -89,45 +95,40 @@ function onStepTrigger(stepEvents, globalStep, stepDurationMs) {
           const synthChannel = ev.track.midiChannel !== undefined ? ev.track.midiChannel : (ev.track.id === "synth1" ? 0 : (ev.track.id === "synth2" ? 1 : 2));
 
           // 1. WebMIDI kimenet synth MIDI csatornán (Pan CC 10 + skálázott velocity)
-          setTimeout(() => {
-            const midiPan = Math.max(0, Math.min(127, Math.round((trackPan + 1) * 63.5)));
-            midi.sendCC(10, midiPan, synthChannel);
-            midi.sendNote(synthNote, effectiveVelocity, synthChannel, Math.min(300, stepDurationMs * 0.85));
-          }, triggerDelayMs);
+          const midiPan = Math.max(0, Math.min(127, Math.round((trackPan + 1) * 63.5)));
+          midi.sendCC(10, midiPan, synthChannel, midiTimestamp);
+          midi.sendNote(synthNote, effectiveVelocity, synthChannel, Math.min(300, stepDurationMs * 0.85), midiTimestamp);
 
           // 2. Beépített szintetizátor hang (Arpeggiatorral, Filterrel, EQ-val és EFX-szel)
           if (synthEnabled && synth) {
-            synth.triggerSynth(ev.track.id, synthNote, effectiveVelocity, ev.voiceParams, triggerDelayMs / 1000, stepDurationMs);
+            synth.triggerSynth(ev.track.id, synthNote, effectiveVelocity, ev.voiceParams, exactAudioTime, stepDurationMs);
           }
         } else {
           // Dob csatorna - Fixen MIDI Channel 10 (0-indexed 9)
           const drumChannel = ev.track.midiChannel !== undefined ? ev.track.midiChannel : 9;
+
           // 1. WebMIDI kimenet a fader szerinti skálázott velocity-vel
-          setTimeout(() => {
-            midi.sendNote(ev.track.note, effectiveVelocity, drumChannel, Math.min(120, stepDurationMs * 0.7));
-          }, triggerDelayMs);
+          midi.sendNote(ev.track.note, effectiveVelocity, drumChannel, Math.min(120, stepDurationMs * 0.7), midiTimestamp);
 
           // 2. Beépített dobhang szintetizátor (Mixer sávon és Master Buson át)
           if (synthEnabled && synth) {
-            synth.trigger(ev.track.id, effectiveVelocity, profileKey, ev.voiceParams, triggerDelayMs / 1000, ev.track);
+            synth.trigger(ev.track.id, effectiveVelocity, profileKey, ev.voiceParams, exactAudioTime, ev.track);
           }
         }
       }
     });
   }
-
-  // Frissítjük a kijelzőt a fókuszált sáv lejátszófejének pozíciójával
-  ui.updatePlayhead(stepEvents, globalStep, true);
 }
 
 function onPlayStateChange(isPlaying) {
   ui.setPlayingState(isPlaying);
 
-  if (sequencer.syncMode === "internal") {
-    if (isPlaying) {
-      midi.sendStart();
-    } else {
+  if (isPlaying) {
+    if (midi) midi.sendStart();
+  } else {
+    if (midi) {
       midi.sendStop();
+      midi.allNotesOff();
     }
   }
 
@@ -143,8 +144,29 @@ async function init() {
 
   sequencer = new Sequencer({
     onStepTrigger,
-    onPlayStateChange
+    onPlayStateChange,
+    onStepVisual: (globalStep) => {
+      ui.updatePlayhead([], globalStep, true);
+    },
+    getAudioContext: () => {
+      if (synth) {
+        synth.ensureContext();
+        return synth.ctx;
+      }
+      return null;
+    }
   });
+
+  // Master MIDI Clock (24 PPQN) küldése belső szinkronban hardveres timestamp-pel:
+  sequencer.onMidiClockTick = (tickAudioTime) => {
+    if (midi && midi.selectedOutput) {
+      const audioCtx = synth ? synth.ctx : null;
+      const nowAudio = audioCtx ? audioCtx.currentTime : (performance.now() / 1000);
+      const deltaSec = tickAudioTime - nowAudio;
+      const midiTimestamp = performance.now() + Math.max(0, deltaSec * 1000);
+      midi.sendClock(midiTimestamp);
+    }
+  };
 
   synth.setBpm(sequencer.bpm);
 
@@ -160,17 +182,30 @@ async function init() {
       }
     },
     onStart: (isStart) => {
-      if (sequencer.syncMode === "external") {
-        if (isStart) sequencer.currentStep = 0;
-        sequencer.isPlaying = true;
-        ui.setPlayingState(true);
-        updateStatusDisplay();
+      if (synth) {
+        synth.ensureContext();
+        if (synth.ctx && synth.ctx.state === "suspended") {
+          synth.ctx.resume();
+        }
       }
+      if (isStart) {
+        sequencer.currentStep = 0;
+      }
+      if (!sequencer.isPlaying) {
+        sequencer.start();
+      }
+      ui.setPlayingState(true);
+      updateStatusDisplay();
     },
     onStop: () => {
-      if (sequencer.syncMode === "external") {
+      if (sequencer.isPlaying) {
         sequencer.stop();
       }
+      if (midi) {
+        midi.allNotesOff();
+      }
+      ui.setPlayingState(false);
+      updateStatusDisplay();
     },
     onBpmUpdate: () => {
       if (sequencer.syncMode === "external") {
@@ -322,6 +357,12 @@ async function init() {
       }
     },
     onPlayToggle: () => {
+      if (synth) {
+        synth.ensureContext();
+        if (synth.ctx && synth.ctx.state === "suspended") {
+          synth.ctx.resume();
+        }
+      }
       if (sequencer.isPlaying) {
         sequencer.stop();
       } else {

@@ -943,7 +943,9 @@ export class DrumSynth {
     if (this.isAnyTrackSoloed() && !ch.soloed) return;
 
     const arp = ch.arpeggiator;
-    const audioStartTime = this.ctx.currentTime + Math.max(0, delaySec || 0);
+    const audioStartTime = (typeof delaySec === "number" && delaySec >= (this.ctx.currentTime - 0.5))
+      ? delaySec
+      : (this.ctx.currentTime + Math.max(0, delaySec || 0));
 
     if (arp && arp.enabled) {
       // Arpeggiator aktív: generáljuk az arpeggiált hangok listáját
@@ -1188,7 +1190,9 @@ export class DrumSynth {
     if (this.isAnyTrackSoloed() && !ch.soloed) return;
 
     const gainFactor = Math.max(0.01, Math.min(1.0, velocity / 127));
-    const now = this.ctx.currentTime + Math.max(0, delaySec || 0);
+    const now = (typeof delaySec === "number" && delaySec >= (this.ctx.currentTime - 0.5))
+      ? delaySec
+      : (this.ctx.currentTime + Math.max(0, delaySec || 0));
 
     const vp = stepVoiceParams ? { ...ch.voiceParams, ...stepVoiceParams } : ch.voiceParams;
     const pitchRatio = Math.pow(2, (vp.tune || 0) / 12);

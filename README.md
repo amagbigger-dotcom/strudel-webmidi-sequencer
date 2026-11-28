@@ -1,6 +1,13 @@
 # B166-sequenc-ER | Drum & Synth Workstation
 
-Moduláris felépítésű, önálló asztali zenei groovebox és szekvenszer munkaállomás, 10 dedikált dobsávval (71 dobgép 2 780 valódi WAV hangmintájával), 3 analóg/FM/pluck szintetizátorral, beépített arpeggiatorral, 14 sávos DAW mixerrel, 3-sávos EQ-val, stúdió EFX-ekkel és közvetlen WebMIDI integrációval.
+Moduláris felépítésű, önálló asztali zenei groovebox és szekvenszer munkaállomás, 10 dedikált dobsávval (71 dobgép autentikus szintetizált és profilozott hangszíneivel), 3 analóg/FM/pluck szintetizátorral, beépített arpeggiatorral, 14 sávos DAW mixerrel, 3-sávos EQ-val, stúdió EFX-ekkel, közvetlen WebMIDI integrációval és Strudel Live Coding REPL kóddobozzal.
+
+## Fejlesztői Munkamenet és Dokumentáció
+A projekt szigorúan az [IDE.md](file:///c:/gitrepo/strudel-webmidi-sequencer/IDE.md) token-optimalizált munkamenetét és architektúráját követi:
+* 🤖 **[AGENTS.md](file:///c:/gitrepo/strudel-webmidi-sequencer/AGENTS.md)**: Statikus rendszerdirektívák, szál- és időzítési modell, kódolási konvenciók.
+* 🚦 **[STATUS.md](file:///c:/gitrepo/strudel-webmidi-sequencer/STATUS.md)**: Dinamikus állapot, aktuális sprint és check-in / check-out protokoll.
+* 🗺️ **[docs/INDEX.md](file:///c:/gitrepo/strudel-webmidi-sequencer/docs/INDEX.md)**: AI Router és részletes forrásfájl-térkép.
+* 📜 **[milestones/BUILD_HISTORY.md](file:///c:/gitrepo/strudel-webmidi-sequencer/milestones/BUILD_HISTORY.md)**: Teljes történeti mérföldkő archívum.
 
 ## Projektstruktúra
 
@@ -8,14 +15,23 @@ Moduláris felépítésű, önálló asztali zenei groovebox és szekvenszer mun
 strudel-webmidi-sequencer/
 ├── index.html          # Fő HTML oldal (felület váz)
 ├── css/
-│   └── style.css       # Sötét téma, rács és kezelőszervek stílusai
+│   └── style.css       # Sötét téma, rács, mixer és kezelőszervek stílusai
 ├── js/
 │   ├── app.js          # Fő belépési pont (modulok inicializálása és összekötése)
-│   ├── constants.js    # Sávok, dobgép-profilok, velocity szintek konstansai
-│   ├── midi.js         # WebMIDI API kezelés, portok, üzenetküldés és clock fogadás
-│   ├── sequencer.js    # Szekvenszer állapot, belső időzítő és lépéskezelés
-│   └── ui.js           # Dinamikus rács renderelés, playhead és kezelőszervek UI
-├── start.bat           # 1-kattintásos indító Windows-ra (Python http.server)
+│   ├── constants.js    # Sávok, dobgép-profilok, velocity és P-Lock konstansok
+│   ├── drum_catalog.js # 71 dobgép modell és hangszín katalógus
+│   ├── midi.js         # WebMIDI API kezelés, portok, üzenetküldés és 24 PPQN clock
+│   ├── sequencer.js    # 64-lépéses szekvenszer, swing, probability, nudge és P-Lock
+│   ├── synth.js        # Web Audio szintézis motor, csatorna EQ és Master EFX rack
+│   └── ui.js           # Dinamikus rács, 14 sávos DAW mixer, Inspector és Strudel bridge
+├── docs/               # Moduláris specifikációk (INDEX, ARCHITECTURE, MIDI_SEQUENCER, BUILD_WORKFLOW)
+├── milestones/         # Történeti mérföldkő archívum (BUILD_HISTORY.md)
+├── launcher.py         # Beépített Python webszerver és ablakos indító
+├── start.bat           # 1-kattintásos indító Windows-ra
+├── B166-sequenc-ER.exe # Önálló, lefordított futtatható bináris (~7.3 MB)
+├── AGENTS.md           # AI rendszerkódex és statikus direktívák
+├── STATUS.md           # Dinamikus állapotkövető (Check-in/Check-out)
+├── .aiignore           # Kontextusvédelmi kizárások
 └── README.md           # Projekt dokumentáció
 ```
 

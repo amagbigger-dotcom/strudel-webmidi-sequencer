@@ -1474,13 +1474,16 @@ export class SequencerUI {
     headerMeta.className = "seq-row-meta";
     headerMeta.innerHTML = `
       <div class="seq-row-title">↔️ Lépések (Nudge)</div>
-      <div class="seq-row-desc">0–127 Nudge (64 = Grid)</div>
+      <div class="seq-row-desc">±64 Szegmens (129 szegmens/step)</div>
     `;
     headerRow.appendChild(headerMeta);
 
     for (let s = 0; s < PAGE_STEPS; s++) {
       const stepIdx = stepOffset + s;
-      const nudgeVal = this.sequencer ? this.sequencer.getStepMicrotiming(trackIdx, stepIdx) : 64;
+      let rawNudge = this.sequencer ? this.sequencer.getStepMicrotiming(trackIdx, stepIdx) : 0;
+      if (rawNudge === 64) rawNudge = 0;
+      else if (rawNudge > 64 && rawNudge <= 127) rawNudge = rawNudge - 64;
+      const nudgeVal = Math.max(-64, Math.min(64, Number(rawNudge) || 0));
 
       const cell = document.createElement("div");
       cell.className = "beat-cell nudge-cell";
@@ -1501,10 +1504,14 @@ export class SequencerUI {
 
       const offsetBadge = document.createElement("span");
       offsetBadge.className = "nudge-val-badge";
-      const formatNudge = (n) => n === 64 ? "64" : (n > 64 ? `+${n - 64}` : `${n - 64}`);
+      const formatNudge = (n) => {
+        const val = Math.max(-64, Math.min(64, Math.round(Number(n) || 0)));
+        if (val === 0) return "0";
+        return val > 0 ? `+${val}` : `${val}`;
+      };
       offsetBadge.textContent = formatNudge(nudgeVal);
-      if (nudgeVal > 64) offsetBadge.classList.add("late");
-      if (nudgeVal < 64) offsetBadge.classList.add("early");
+      if (nudgeVal > 0) offsetBadge.classList.add("late");
+      if (nudgeVal < 0) offsetBadge.classList.add("early");
 
       cellHeader.appendChild(stepNumSpan);
       cellHeader.appendChild(offsetBadge);
@@ -1527,44 +1534,48 @@ export class SequencerUI {
       track.appendChild(thumb);
 
       const updateNudgeVisual = (val) => {
-        offsetBadge.textContent = formatNudge(val);
-        offsetBadge.classList.toggle("late", val > 64);
-        offsetBadge.classList.toggle("early", val < 64);
+        const clampedVal = Math.max(-64, Math.min(64, Math.round(Number(val) || 0)));
+        offsetBadge.textContent = formatNudge(clampedVal);
+        offsetBadge.classList.toggle("late", clampedVal > 0);
+        offsetBadge.classList.toggle("early", clampedVal < 0);
 
-        const pct = (val / 127) * 100;
+        // Pozíció 0% (-64 szegmens) .. 50% (0 szegmens) .. 100% (+64 szegmens)
+        const pct = ((clampedVal + 64) / 128) * 100;
         thumb.style.left = `${pct}%`;
 
-        if (val === 64) {
+        if (clampedVal === 0) {
           bar.style.left = "50%";
           bar.style.width = "0%";
           bar.className = "nudge-bar center";
-        } else if (val > 64) {
-          const w = ((val - 64) / 127) * 100;
+        } else if (clampedVal > 0) {
+          const w = (clampedVal / 128) * 100;
           bar.style.left = "50%";
           bar.style.width = `${w}%`;
           bar.className = "nudge-bar late";
         } else {
-          const leftPct = (val / 127) * 100;
-          const w = ((64 - val) / 127) * 100;
-          bar.style.left = `${leftPct}%`;
+          const w = (-clampedVal / 128) * 100;
+          bar.style.left = `${50 - w}%`;
           bar.style.width = `${w}%`;
           bar.className = "nudge-bar early";
         }
-        cell.title = `Lépés ${stepIdx + 1} Eltolás: ${val} (Grid: 64, Eltérés: ${val - 64})`;
+        cell.title = clampedVal === 0 
+          ? `Lépés ${stepIdx + 1}: Griden (0)` 
+          : `Lépés ${stepIdx + 1} Eltolás: ${clampedVal > 0 ? "+" + clampedVal : clampedVal} szegmens / 129`;
       };
 
       updateNudgeVisual(nudgeVal);
       cell.appendChild(track);
 
-      // Drag & Wheel események
+      // Drag & Wheel események (-64 .. 0 .. +64 szegmens)
       let isDragging = false;
       const handleNudgePointer = (clientX) => {
         const rect = track.getBoundingClientRect();
         const frac = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-        const newNudge = Math.round(frac * 127);
-        updateNudgeVisual(newNudge);
+        const newNudge = Math.round((frac - 0.5) * 128);
+        const clampedNudge = Math.max(-64, Math.min(64, newNudge));
+        updateNudgeVisual(clampedNudge);
         if (this.onStepMicrotimingChange) {
-          this.onStepMicrotimingChange(trackIdx, stepIdx, newNudge);
+          this.onStepMicrotimingChange(trackIdx, stepIdx, clampedNudge);
         }
       };
 
@@ -1588,20 +1599,21 @@ export class SequencerUI {
       cell.addEventListener("pointerup", onPointerEnd);
       cell.addEventListener("pointercancel", onPointerEnd);
 
-      // Dupla kattintás: Visszaállítás pontos gridre (64)
+      // Dupla kattintás: Visszaállítás pontos gridre (0)
       cell.addEventListener("dblclick", () => {
-        updateNudgeVisual(64);
+        updateNudgeVisual(0);
         if (this.onStepMicrotimingChange) {
-          this.onStepMicrotimingChange(trackIdx, stepIdx, 64);
+          this.onStepMicrotimingChange(trackIdx, stepIdx, 0);
         }
       });
 
-      // Egérgörgő: +/- 1 finomhangolás
+      // Egérgörgő: +/- 1 finomhangolás (-64 .. 0 .. +64)
       cell.addEventListener("wheel", (e) => {
         e.preventDefault();
-        const curNudge = this.sequencer ? this.sequencer.getStepMicrotiming(trackIdx, stepIdx) : 64;
+        let curNudge = this.sequencer ? this.sequencer.getStepMicrotiming(trackIdx, stepIdx) : 0;
+        if (curNudge === 64) curNudge = 0;
         const delta = e.deltaY < 0 ? 1 : -1;
-        const newNudge = Math.max(0, Math.min(127, curNudge + delta));
+        const newNudge = Math.max(-64, Math.min(64, curNudge + delta));
         updateNudgeVisual(newNudge);
         if (this.onStepMicrotimingChange) {
           this.onStepMicrotimingChange(trackIdx, stepIdx, newNudge);

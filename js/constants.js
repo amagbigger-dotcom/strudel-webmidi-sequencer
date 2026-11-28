@@ -26,16 +26,27 @@ export const TEMPO_SYNC_DIVISIONS = [
 export const INTENSITY_VELOCITIES = [0, 55, 95, 127];
 export const INTENSITY_LABELS = ["", "55", "95", "127"];
 
-export const DEFAULT_MICROTIMING = 64; // Középérték, pontosan a griden (0 ms eltolás)
+export const DEFAULT_MICROTIMING = 0;  // 0 szegmens: pontosan a griden (0 ms eltolás)
+export const STEP_SEGMENTS = 129;      // 1 step = 129 szegmens
+export const TOTAL_CYCLE_SEGMENTS = 2064; // 16 step * 129 szegmens = 2064 szegmens a teljes körre
 
-// Lépés Microtiming / Nudge eltolásának kiszámítása (0-127 skála)
-// 64 = Griden (0 ms)
-// 0 = Korábban (-64 sub-tick, -0.5 * stepDuration)
-// 127 = Később (+63 sub-tick, +63/128 * stepDuration)
-// Két lépés között (1. lépés 127-nél, 2. lépés 0-nál) pontosan 1 felosztási egység marad.
-export function getMicrotimingOffsetMs(microtiming127, stepDurationMs) {
-  const clamped = Math.max(0, Math.min(127, Number(microtiming127) ?? 64));
-  return ((clamped - 64) / 128) * stepDurationMs;
+// Lépés Microtiming / Nudge eltolásának kiszámítása a 2064 szegmenses vonalzó alapján:
+// 1 step = 129 szegmens.
+// 0 = Griden (0 ms eltolás, 0 szegmens).
+// -64 = Korábban (-64 szegmens).
+// +64 = Később (+64 szegmens).
+// Két szomszédos lépésnél (1. lépés max +64 szegmens, 2. lépés max -64 szegmens):
+// Távolságuk: 129 - 64 - 64 = PONTOSAN 1 SZEGMENSNYI KÖZ MARAD KÖZTÜK.
+// 116 BPM-nél a teljes 16 lépéses körre (2064 szegmens) pontosan 1 ms jut szegmensenként.
+export function getMicrotimingOffsetMs(segmentVal, stepDurationMs) {
+  let seg = Number(segmentVal);
+  if (isNaN(seg)) seg = 0;
+  // Régi 0..127-es projekt kompatibilitás (ha 64 volt a közép):
+  if (seg === 64) seg = 0;
+  else if (seg > 64 && seg <= 127) seg = seg - 64;
+
+  const clamped = Math.max(-64, Math.min(64, Math.round(seg)));
+  return (clamped / STEP_SEGMENTS) * stepDurationMs;
 }
 
 // Súlyozó / Macro Szorzó Matematika:

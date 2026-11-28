@@ -10,11 +10,11 @@ const ALL_STEP_PARAMS = [
 ];
 
 export class Sequencer {
-  constructor({ onStepTrigger, onPlayStateChange }) {
+  constructor({ onStepTrigger, onPlayStateChange, onStepVisual, getAudioContext }) {
     this.tracks = [];
     this.pattern = [];          // Velocity rács: [trackIdx][stepIdx] (0..127)
     this.probabilities = [];    // Valószínűség rács: [trackIdx][stepIdx] (0..100%)
-    this.microtimings = [];     // Microtiming / Nudge rács: [trackIdx][stepIdx] (0..127, alap: 64)
+    this.microtimings = [];     // Microtiming / Nudge rács: [trackIdx][stepIdx] (-64..0..+64 szegmens, alap: 0)
     this.pitches = [];          // Melodikus hangmagasság rács: [trackIdx][stepIdx] (MIDI Note 0..127)
     this.stepVoiceParams = {};  // P-Lock paraméter rács: [paramKey][trackIdx][stepIdx] (0..127, alap: 64)
     this.macroWeights = [];     // Sávonkénti macro súlyozók: [trackIdx] -> { velocity: 100, tune: 100, ... } (0..200%)
@@ -22,7 +22,6 @@ export class Sequencer {
 
     this.isPlaying = false;
     this.currentStep = 0;       // Globális lépésszámláló
-    this.timerId = null;
     this.bpm = 124;
     this.syncMode = "internal"; // 'internal' | 'external'
     this.swing = 50;            // 50% = egyenes (nincs swing), 75% = max swing
@@ -31,6 +30,31 @@ export class Sequencer {
 
     this.onStepTrigger = onStepTrigger;
     this.onPlayStateChange = onPlayStateChange;
+    this.onStepVisual = onStepVisual;
+    this.getAudioContext = getAudioContext;
+    this.onMidiClockTick = null;
+
+    // High-Precision Lookahead Scheduler (Web Audio Context referencia időzítő)
+    this.nextStepTime = 0.0;
+    this.scheduleAheadTime = 0.250; // 250 ms előretekintési ablak (atomi stabilitás, negatív microtiming védelem)
+    this.schedulerIntervalMs = 20;  // 20 ms-onként fut a scheduler ellenőrzése
+    this.schedulerTimerId = null;
+    this.scheduledUiEvents = [];
+    this.uiRafId = null;
+  }
+
+  setAudioContextGetter(fn) {
+    this.getAudioContext = fn;
+  }
+
+  getAudioTime() {
+    if (this.getAudioContext) {
+      const ctx = this.getAudioContext();
+      if (ctx && typeof ctx.currentTime === "number") {
+        return ctx.currentTime;
+      }
+    }
+    return performance.now() / 1000;
   }
 
   setTracks(newTracks) {
@@ -91,10 +115,16 @@ export class Sequencer {
       return Array(TOTAL_STEPS).fill(DEFAULT_PROBABILITY);
     });
 
-    // Microtiming / Nudge rács (0..127, alap: 64)
+    // Microtiming / Nudge rács (-64..0..+64 szegmens, alap: 0)
     this.microtimings = this.tracks.map((t) => {
       if (savedMicrotimings[t.id]) {
-        const arr = [...savedMicrotimings[t.id]];
+        const arr = savedMicrotimings[t.id].map((val) => {
+          let seg = Number(val);
+          if (isNaN(seg)) return DEFAULT_MICROTIMING;
+          if (seg === 64) return 0;
+          if (seg > 64 && seg <= 127) return seg - 64;
+          return Math.max(-64, Math.min(64, Math.round(seg)));
+        });
         while (arr.length < TOTAL_STEPS) arr.push(DEFAULT_MICROTIMING);
         return arr;
       }
@@ -271,17 +301,26 @@ export class Sequencer {
     return track;
   }
 
-  // --- Microtiming / Nudge beállítása lépésenként (0..127, 64 = Grid) ---
-  setStepMicrotiming(trackIdx, stepIdx, val127) {
+  // --- Microtiming / Nudge beállítása lépésenként (-64 .. 0 .. +64 szegmens, 0 = Grid) ---
+  setStepMicrotiming(trackIdx, stepIdx, val) {
     if (!this.microtimings[trackIdx]) return DEFAULT_MICROTIMING;
-    const clamped = Math.max(0, Math.min(127, Math.round(Number(val127))));
+    let seg = Number(val);
+    if (isNaN(seg)) seg = 0;
+    // Régi 0..127 kompatibilitás (ha 64 volt a közép):
+    if (seg === 64) seg = 0;
+    else if (seg > 64 && seg <= 127) seg = seg - 64;
+
+    const clamped = Math.max(-64, Math.min(64, Math.round(seg)));
     this.microtimings[trackIdx][stepIdx] = clamped;
     return clamped;
   }
 
   getStepMicrotiming(trackIdx, stepIdx) {
     if (!this.microtimings[trackIdx]) return DEFAULT_MICROTIMING;
-    return this.microtimings[trackIdx][stepIdx] ?? DEFAULT_MICROTIMING;
+    let val = this.microtimings[trackIdx][stepIdx] ?? DEFAULT_MICROTIMING;
+    if (val === 64) val = 0;
+    else if (val > 64 && val <= 127) val = val - 64;
+    return Math.max(-64, Math.min(64, Math.round(Number(val) || 0)));
   }
 
   // --- Melodikus Hangmagasság / Hangjegy (Pitch / Note) beállítása lépésenként (MIDI Note 0..127) ---
@@ -460,10 +499,27 @@ export class Sequencer {
     }
   }
 
+  getStepDuration(stepIdx) {
+    const secondsPerBeat = 60.0 / Math.max(40, Math.min(300, this.bpm));
+    const baseStepDuration = secondsPerBeat / 4.0; // 16-od hangjegy hossza másodpercben
+
+    if (this.swing > 50) {
+      // 50% = egyenes (nincs swing), 75% = max swing
+      const swingRatio = ((this.swing - 50) / 100) * 0.66;
+      if (stepIdx % 2 === 0) {
+        return baseStepDuration * (1.0 + swingRatio);
+      } else {
+        return Math.max(0.015, baseStepDuration * (1.0 - swingRatio));
+      }
+    }
+    return baseStepDuration;
+  }
+
   start() {
     if (this.isPlaying) return;
     this.isPlaying = true;
     this.currentStep = 0;
+    this.scheduledUiEvents = [];
 
     // Reseteljük a sávok lejátszófejeit a kezdőpontjukra
     this.trackSettings.forEach((ts) => {
@@ -479,14 +535,27 @@ export class Sequencer {
     }
 
     if (this.syncMode === "internal") {
-      this.tickInternal();
+      const now = this.getAudioTime();
+      // 80 ms felkészülési ablak a hangkártya, microtiming és MIDI pipeline indulásához
+      this.nextStepTime = now + 0.080;
+
+      this.runScheduler();
+      this.schedulerTimerId = setInterval(() => this.runScheduler(), this.schedulerIntervalMs);
+      this.startUiLoop();
     }
   }
 
   stop() {
     this.isPlaying = false;
-    clearTimeout(this.timerId);
-    this.timerId = null;
+    if (this.schedulerTimerId) {
+      clearInterval(this.schedulerTimerId);
+      this.schedulerTimerId = null;
+    }
+    if (this.uiRafId) {
+      cancelAnimationFrame(this.uiRafId);
+      this.uiRafId = null;
+    }
+    this.scheduledUiEvents = [];
     this.currentStep = 0;
 
     this.trackSettings.forEach((ts) => {
@@ -502,10 +571,70 @@ export class Sequencer {
     }
   }
 
-  triggerCurrentStep(stepDurationMs) {
-    if (!this.isPlaying) return;
+  runScheduler() {
+    if (!this.isPlaying || this.syncMode !== "internal") return;
 
-    // Minden sáv önálló lejátszófejének, valószínűségének és súlyozott paramétereinek kiértékelése
+    const currentAudioTime = this.getAudioTime();
+
+    // Ha az AudioContext szüneteltetve volt vagy túlfutás történt (pl. minimalizált tab):
+    if (this.nextStepTime < currentAudioTime - 0.200) {
+      this.nextStepTime = currentAudioTime + 0.020;
+    }
+
+    // Amíg a következő lépés ideje a lookahead ablakon (120 ms) belül van:
+    while (this.nextStepTime < currentAudioTime + this.scheduleAheadTime) {
+      const stepIdx = this.currentStep;
+      const stepTime = this.nextStepTime;
+      const stepDur = this.getStepDuration(stepIdx);
+      const stepDurMs = stepDur * 1000;
+
+      // 1. Események kiszámítása és ütemezése a pontos stepTime-ra:
+      this.scheduleStepEvents(stepIdx, stepTime, stepDurMs);
+
+      // 2. Bejegyzés a vizuális UI playhead számára:
+      this.scheduledUiEvents.push({
+        step: stepIdx,
+        time: stepTime
+      });
+
+      // 3. MIDI Clock pulzusok küldése (24 PPQN = 6 pulzus 16-odonként):
+      if (this.onMidiClockTick) {
+        for (let tick = 0; tick < 6; tick++) {
+          const tickTime = stepTime + (tick / 6) * stepDur;
+          this.onMidiClockTick(tickTime);
+        }
+      }
+
+      // 4. Abszolút idő léptetése (ZÉRÓ DRIFT - atomi pontosság!):
+      this.nextStepTime += stepDur;
+
+      // 5. Számlálók léptetése a sávok irányai szerint:
+      this.advanceCounters();
+    }
+  }
+
+  startUiLoop() {
+    const loop = () => {
+      if (!this.isPlaying) return;
+
+      const now = this.getAudioTime();
+      let lastEvent = null;
+
+      while (this.scheduledUiEvents.length > 0 && this.scheduledUiEvents[0].time <= now) {
+        lastEvent = this.scheduledUiEvents.shift();
+      }
+
+      if (lastEvent && this.onStepVisual) {
+        this.onStepVisual(lastEvent.step);
+      }
+
+      this.uiRafId = requestAnimationFrame(loop);
+    };
+
+    this.uiRafId = requestAnimationFrame(loop);
+  }
+
+  scheduleStepEvents(globalStep, targetAudioTime, stepDurationMs) {
     const stepEvents = [];
 
     this.tracks.forEach((track, tIdx) => {
@@ -523,7 +652,6 @@ export class Sequencer {
       const minS = Math.min(ts.startStep, ts.endStep) - 1;
       const maxS = Math.max(ts.startStep, ts.endStep) - 1;
 
-      // Biztosítjuk, hogy a lépés a határokon belül legyen
       let curS = ts.currentStep;
       if (curS < minS || curS > maxS) {
         curS = ts.direction === "reverse" ? maxS : minS;
@@ -565,8 +693,21 @@ export class Sequencer {
         voiceParams: stepVoiceValues,
         willPlay
       });
+    });
 
-      // Következő lépés számítása az irány (Forward / Reverse / Ping-Pong) alapján
+    if (this.onStepTrigger) {
+      this.onStepTrigger(stepEvents, globalStep, stepDurationMs, targetAudioTime);
+    }
+  }
+
+  advanceCounters() {
+    this.tracks.forEach((_, tIdx) => {
+      const ts = this.trackSettings[tIdx];
+      if (!ts) return;
+      const minS = Math.min(ts.startStep, ts.endStep) - 1;
+      const maxS = Math.max(ts.startStep, ts.endStep) - 1;
+      const curS = ts.currentStep;
+
       if (minS === maxS) {
         ts.currentStep = minS;
       } else if (ts.direction === "forward") {
@@ -597,33 +738,18 @@ export class Sequencer {
       }
     });
 
-    if (this.onStepTrigger) {
-      this.onStepTrigger(stepEvents, this.currentStep, stepDurationMs);
-    }
-
     this.currentStep = (this.currentStep + 1) % TOTAL_STEPS;
   }
 
-  tickInternal() {
-    if (!this.isPlaying || this.syncMode !== "internal") return;
-
-    const baseStepMs = (60 / this.bpm / 4) * 1000;
-    const step = this.currentStep;
-
-    // Swing / Shuffle időzítés
-    let nextDelayMs = baseStepMs;
-    if (this.swing > 50) {
-      const swingRatio = (this.swing - 50) / 100;
-      const swingOffset = baseStepMs * swingRatio * 0.66;
-      if (step % 2 === 0) {
-        nextDelayMs = baseStepMs + swingOffset;
-      } else {
-        nextDelayMs = Math.max(12, baseStepMs - swingOffset);
-      }
+  // --- Külső Szinkron (External MIDI Clock 24 PPQN / 6 Tick léptetés) ---
+  triggerCurrentStep(stepDurationMs) {
+    if (!this.isPlaying || this.syncMode !== "external") return;
+    const now = this.getAudioTime();
+    this.scheduleStepEvents(this.currentStep, now, stepDurationMs);
+    if (this.onStepVisual) {
+      this.onStepVisual(this.currentStep);
     }
-
-    this.triggerCurrentStep(baseStepMs);
-    this.timerId = setTimeout(() => this.tickInternal(), nextDelayMs);
+    this.advanceCounters();
   }
 
   // --- Projekt Állapot Exportálása & Importálása ---
@@ -663,7 +789,17 @@ export class Sequencer {
     }
     if (Array.isArray(state.pattern)) this.pattern = state.pattern.map((row) => [...row]);
     if (Array.isArray(state.probabilities)) this.probabilities = state.probabilities.map((row) => [...row]);
-    if (Array.isArray(state.microtimings)) this.microtimings = state.microtimings.map((row) => [...row]);
+    if (Array.isArray(state.microtimings)) {
+      this.microtimings = state.microtimings.map((row) =>
+        row.map((val) => {
+          let seg = Number(val);
+          if (isNaN(seg)) return 0;
+          if (seg === 64) return 0;
+          if (seg > 64 && seg <= 127) return seg - 64;
+          return Math.max(-64, Math.min(64, Math.round(seg)));
+        })
+      );
+    }
     if (Array.isArray(state.pitches)) this.pitches = state.pitches.map((row) => [...row]);
     if (state.stepVoiceParams) {
       Object.entries(state.stepVoiceParams).forEach(([k, matrix]) => {

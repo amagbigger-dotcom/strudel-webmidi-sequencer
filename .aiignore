@@ -1,0 +1,23 @@
+# PyInstaller fordítási és köztes könyvtárak
+build/
+dist/
+*.exe
+*.spec
+*.toc
+*.pkg
+*.pyz
+*.pyc
+__pycache__/
+
+# Fejlesztői környezetek és konfigurációk
+.vscode/
+.idea/
+.vs/
+*.sublime-project
+*.sublime-workspace
+
+# Rendszerfájlok és naplók
+.DS_Store
+Thumbs.db
+*.log
+*.tmp
