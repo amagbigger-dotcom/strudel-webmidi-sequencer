@@ -140,8 +140,6 @@ function onPlayStateChange(isPlaying) {
 
 async function init() {
   synth = new DrumSynth();
-  // Strudel Motor és Hangminták előkészítése
-  synth.initStrudelEngine().catch((err) => console.warn("Strudel motor init figyelmeztetés:", err));
 
   sequencer = new Sequencer({
     onStepTrigger,

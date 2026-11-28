@@ -14,7 +14,6 @@ export class DrumSynth {
 
     // Channels map: trackId -> Channel Object
     this.channels = new Map();
-    this.strudelInitialized = false;
 
     // Eredeti hangminták (AudioBuffers) memóriabeli gyorsítótára
     this.sampleBuffers = new Map();
@@ -153,27 +152,6 @@ export class DrumSynth {
         if (url && !this.sampleBuffers.has(url)) {
           this.loadSampleBuffer(url);
         }
-      }
-    }
-  }
-
-  async initStrudelEngine() {
-    if (this.strudelInitialized) return;
-    if (window.initStrudel) {
-      try {
-        await window.initStrudel({
-          prebake: async () => {
-            if (window.strudel && window.strudel.samples) {
-              await window.strudel.samples('js/tidal_drum_machines.json');
-            }
-          }
-        });
-        this.strudelInitialized = true;
-        if (window.strudel && window.strudel.getAudioContext) {
-          this.ctx = window.strudel.getAudioContext();
-        }
-      } catch (err) {
-        console.warn("[StrudelEngine] Init warning:", err);
       }
     }
   }
