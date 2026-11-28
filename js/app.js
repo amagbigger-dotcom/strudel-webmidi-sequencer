@@ -36,10 +36,50 @@ function onStepTrigger(stepEvents, globalStep, stepDurationMs) {
   const profileKey = ui.getProfileKey();
   const BASE_LOOKAHEAD_MS = 65;
 
+  // 1. Master Némítás (Mute) vizsgálata: ha a Master Mute aktív, semmi sem küldhető és nem szólalhat meg
+  const isMasterMuted = synth ? synth.getTrackMute("master") : false;
+  if (isMasterMuted) {
+    ui.updatePlayhead(stepEvents, globalStep, true);
+    return;
+  }
+
+  // 2. Szóló (Solo) állapot felmérése a keverőpulton: van-e bármelyik sávon aktív SOLO?
+  let anySolo = false;
+  if (synth) {
+    for (const ch of synth.channels.values()) {
+      if (ch.soloed) {
+        anySolo = true;
+        break;
+      }
+    }
+  }
+
+  const masterVol = synth && synth.masterChannel ? synth.masterChannel.volume : 1.0;
+
   // Minden sáv hangjának megszólaltatása a saját lejátszófeje, valószínűsége és microtiming-ja alapján
   if (Array.isArray(stepEvents)) {
     stepEvents.forEach((ev) => {
       if (ev.willPlay && ev.velocity > 0) {
+        const trackId = ev.track.id;
+        const isTrackMuted = synth ? synth.getTrackMute(trackId) : false;
+        const isTrackSoloed = synth ? synth.getTrackSolo(trackId) : false;
+
+        // Ha a sáv némított (MUTE), VAGY ha van szólózott sáv de ez NEM az: KÖTELEZŐEN ELNÉMUL!
+        if (isTrackMuted) return;
+        if (anySolo && !isTrackSoloed) return;
+
+        // Kiszámítjuk a sáv Mixer fader és Master fader szerinti tényleges hangerőszorzóját:
+        const ch = synth ? synth.getOrCreateChannel(trackId) : null;
+        const trackVol = ch ? ch.volume : 1.0;
+        const combinedGain = trackVol * masterVol;
+
+        // Ha a fader le van húzva (0 vagy minimális), nem küldünk MIDI-t és nem szólaltatjuk meg
+        if (combinedGain <= 0.01) return;
+
+        // A fader arányában skálázzuk a MIDI velocity-t (1..127):
+        const effectiveVelocity = Math.max(1, Math.min(127, Math.round(ev.velocity * combinedGain)));
+        const trackPan = ch ? ch.pan : 0; // -1 (bal) .. 0 (közép) .. +1 (jobb)
+
         const offsetMs = ev.offsetMs || 0;
         const triggerDelayMs = Math.max(0, BASE_LOOKAHEAD_MS + offsetMs);
 
@@ -48,25 +88,27 @@ function onStepTrigger(stepEvents, globalStep, stepDurationMs) {
           const synthNote = ev.note || ev.track.defaultNote || 60;
           const synthChannel = ev.track.midiChannel || 1;
 
-          // 1. WebMIDI kimenet synth MIDI csatornán
+          // 1. WebMIDI kimenet synth MIDI csatornán (Pan CC 10 + skálázott velocity)
           setTimeout(() => {
-            midi.sendNote(synthNote, ev.velocity, synthChannel, Math.min(300, stepDurationMs * 0.85));
+            const midiPan = Math.max(0, Math.min(127, Math.round((trackPan + 1) * 63.5)));
+            midi.sendCC(10, midiPan, synthChannel);
+            midi.sendNote(synthNote, effectiveVelocity, synthChannel, Math.min(300, stepDurationMs * 0.85));
           }, triggerDelayMs);
 
           // 2. Beépített szintetizátor hang (Arpeggiatorral, Filterrel, EQ-val és EFX-szel)
           if (synthEnabled && synth) {
-            synth.triggerSynth(ev.track.id, synthNote, ev.velocity, ev.voiceParams, triggerDelayMs / 1000, stepDurationMs);
+            synth.triggerSynth(ev.track.id, synthNote, effectiveVelocity, ev.voiceParams, triggerDelayMs / 1000, stepDurationMs);
           }
         } else {
           // Dob csatorna
-          // 1. WebMIDI kimenet (0-127 MIDI Velocity küldése)
+          // 1. WebMIDI kimenet a fader szerinti skálázott velocity-vel
           setTimeout(() => {
-            midi.sendNote(ev.track.note, ev.velocity, channel, Math.min(120, stepDurationMs * 0.7));
+            midi.sendNote(ev.track.note, effectiveVelocity, channel, Math.min(120, stepDurationMs * 0.7));
           }, triggerDelayMs);
 
           // 2. Beépített dobhang szintetizátor (Mixer sávon és Master Buson át)
           if (synthEnabled && synth) {
-            synth.trigger(ev.track.id, ev.velocity, profileKey, ev.voiceParams, triggerDelayMs / 1000, ev.track);
+            synth.trigger(ev.track.id, effectiveVelocity, profileKey, ev.voiceParams, triggerDelayMs / 1000, ev.track);
           }
         }
       }

@@ -472,6 +472,7 @@ export class SequencerUI {
         if (this.synth) {
           this.synth.auditionDrum(strudelKey, 0);
         }
+        this.updateStrudelSnippet();
       });
     }
 
@@ -506,6 +507,7 @@ export class SequencerUI {
         if (this.synth) {
           this.synth.auditionDrum(strudelKey, 0);
         }
+        this.updateStrudelSnippet();
       });
     }
 
@@ -525,6 +527,7 @@ export class SequencerUI {
         if (this.synth) {
           this.synth.auditionDrum(strudelKey, variation);
         }
+        this.updateStrudelSnippet();
       });
     }
 
@@ -553,6 +556,7 @@ export class SequencerUI {
           const trackIdx = this.tracks.findIndex((t) => t.id === this.selectedTrackId);
           if (trackIdx !== -1) {
             this.onTrackMacroChange(trackIdx, key, val);
+            this.updateStrudelSnippet();
           }
         }
       });
@@ -581,6 +585,7 @@ export class SequencerUI {
             this.onTrackMacroChange(trackIdx, key, 100);
           }
         });
+        this.updateStrudelSnippet();
       });
     }
   }
@@ -2069,12 +2074,14 @@ export class SequencerUI {
         const val = Number(e.target.value);
         panHeader.querySelector(".pan-val").textContent = formatPan(val);
         if (synth) synth.setTrackPan(track.id, val);
+        this.updateStrudelSnippet();
       });
 
       panSlider.addEventListener("dblclick", () => {
         panSlider.value = "0";
         panHeader.querySelector(".pan-val").textContent = "C";
         if (synth) synth.setTrackPan(track.id, 0);
+        this.updateStrudelSnippet();
       });
 
       panGroup.appendChild(panHeader);
@@ -2165,6 +2172,7 @@ export class SequencerUI {
         if (!isDragging) return;
         isDragging = false;
         try { faderSlot.releasePointerCapture(e.pointerId); } catch (_) { }
+        this.updateStrudelSnippet();
       };
       faderSlot.addEventListener("pointerup", onPointerEnd);
       faderSlot.addEventListener("pointercancel", onPointerEnd);
@@ -2172,6 +2180,7 @@ export class SequencerUI {
       const resetToUnity = () => {
         updateFaderVisual(1.0);
         if (synth) synth.setTrackVolume(track.id, 1.0);
+        this.updateStrudelSnippet();
       };
       faderSlot.addEventListener("dblclick", resetToUnity);
       dbBadge.addEventListener("dblclick", resetToUnity);
@@ -2184,6 +2193,7 @@ export class SequencerUI {
         const newVol = Math.max(0, Math.min(1.5, Math.round((curVol + delta) * 100) / 100));
         updateFaderVisual(newVol);
         if (synth) synth.setTrackVolume(track.id, newVol);
+        this.updateStrudelSnippet();
       });
 
       // Mute / Solo Gombok
@@ -2200,6 +2210,7 @@ export class SequencerUI {
       muteBtn.addEventListener("click", () => {
         const isMuted = muteBtn.classList.toggle("active");
         if (synth) synth.setTrackMute(track.id, isMuted);
+        this.updateStrudelSnippet();
       });
 
       const soloBtn = document.createElement("button");
@@ -2212,6 +2223,7 @@ export class SequencerUI {
       soloBtn.addEventListener("click", () => {
         const isSoloed = soloBtn.classList.toggle("active");
         if (synth) synth.setTrackSolo(track.id, isSoloed);
+        this.updateStrudelSnippet();
       });
 
       btnsGroup.appendChild(muteBtn);
@@ -2265,12 +2277,14 @@ export class SequencerUI {
       const val = Number(e.target.value);
       mPanHeader.querySelector(".pan-val").textContent = formatPan(val);
       if (synth) synth.setTrackPan("master", val);
+      this.updateStrudelSnippet();
     });
 
     mPanSlider.addEventListener("dblclick", () => {
       mPanSlider.value = "0";
       mPanHeader.querySelector(".pan-val").textContent = "C";
       if (synth) synth.setTrackPan("master", 0);
+      this.updateStrudelSnippet();
     });
 
     mPanGroup.appendChild(mPanHeader);
@@ -2361,6 +2375,7 @@ export class SequencerUI {
       if (!isMDragging) return;
       isMDragging = false;
       try { mFaderSlot.releasePointerCapture(e.pointerId); } catch (_) { }
+      this.updateStrudelSnippet();
     };
     mFaderSlot.addEventListener("pointerup", onMPointerEnd);
     mFaderSlot.addEventListener("pointercancel", onMPointerEnd);
@@ -2368,6 +2383,7 @@ export class SequencerUI {
     const resetMUnity = () => {
       updateMFaderVisual(1.0);
       if (synth) synth.setTrackVolume("master", 1.0);
+      this.updateStrudelSnippet();
     };
     mFaderSlot.addEventListener("dblclick", resetMUnity);
     mDbBadge.addEventListener("dblclick", resetMUnity);
@@ -2379,6 +2395,7 @@ export class SequencerUI {
       const newVol = Math.max(0, Math.min(1.5, Math.round((curVol + delta) * 100) / 100));
       updateMFaderVisual(newVol);
       if (synth) synth.setTrackVolume("master", newVol);
+      this.updateStrudelSnippet();
     });
 
     // Master Mute
@@ -2396,6 +2413,7 @@ export class SequencerUI {
     mMuteBtn.addEventListener("click", () => {
       const isMuted = mMuteBtn.classList.toggle("active");
       if (synth) synth.setTrackMute("master", isMuted);
+      this.updateStrudelSnippet();
     });
 
     mBtnsGroup.appendChild(mMuteBtn);
@@ -2498,68 +2516,115 @@ export class SequencerUI {
     }
   }
 
-  updateStrudelSnippet(portName = "loopMIDI Port", profile = null) {
+  updateStrudelSnippet(portName = null, profile = null) {
     if (!this.strudelMiniSnippetEl) return;
+    const outPort = portName || (this.midiOutSelectEl && this.midiOutSelectEl.selectedIndex >= 0 ? this.midiOutSelectEl.options[this.midiOutSelectEl.selectedIndex]?.text : null);
     let cleanPort = "loopMIDI Port";
-    if (portName && portName !== "nincs kimenet" && portName !== "nincs bemenet") {
-      cleanPort = portName.replace(/['"\\]/g, "").trim();
+    if (outPort && outPort !== "nincs kimenet" && outPort !== "nincs bemenet") {
+      cleanPort = outPort.replace(/['"\\]/g, "").trim();
     }
     if (!cleanPort) cleanPort = "loopMIDI Port";
 
-    // Aktív dobgép bank neve a Strudelhez
-    let bankName = "RolandTR808";
-    if (this.drumMachineSelectEl && this.drumMachineSelectEl.value) {
-      const pKey = this.drumMachineSelectEl.value.toLowerCase();
-      const bankMap = {
-        tr808: "RolandTR808",
-        tr909: "RolandTR909",
-        tr707: "RolandTR707",
-        tr606: "RolandTR606",
-        linndrum: "LinnDrum",
-        linn9000: "Linn9000",
-        linnlm1: "LinnLM1",
-        akaimpc60: "AkaiMPC60",
-        akaixr10: "AkaiXR10",
-        alesishr16: "AlesisHR16",
-        alesissr16: "AlesisSR16",
-        bossdr110: "BossDR110",
-        bossdr220: "BossDR220",
-        bossdr55: "BossDR55",
-        bossdr550: "BossDR550",
-        casiorz1: "CasioRZ1",
-        casiosk1: "CasioSK1",
-        casiovl1: "CasioVL1",
-        cr78: "RolandCR78",
-        dmx: "OberheimDMX",
-        emusp12: "EmuSP12",
-        korgm1: "KorgM1",
-        korgkr55: "KorgKR55",
-        korgminipops: "KorgMiniPops"
-      };
-      bankName = bankMap[pKey] || (pKey.charAt(0).toUpperCase() + pKey.slice(1));
-    }
+    const bankMap = {
+      rolandtr808: "RolandTR808",
+      rolandtr909: "RolandTR909",
+      rolandtr707: "RolandTR707",
+      rolandtr606: "RolandTR606",
+      linndrum: "LinnDrum",
+      linn9000: "Linn9000",
+      linnlm1: "LinnLM1",
+      akaimpc60: "AkaiMPC60",
+      akaixr10: "AkaiXR10",
+      alesishr16: "AlesisHR16",
+      alesissr16: "AlesisSR16",
+      bossdr110: "BossDR110",
+      bossdr220: "BossDR220",
+      bossdr55: "BossDR55",
+      bossdr550: "BossDR550",
+      casiorz1: "CasioRZ1",
+      casiosk1: "CasioSK1",
+      casiovl1: "CasioVL1",
+      rolandcr78: "RolandCR78",
+      cr78: "RolandCR78",
+      oberheimdmx: "OberheimDMX",
+      dmx: "OberheimDMX",
+      emusp12: "EmuSP12",
+      korgm1: "KorgM1",
+      korgkr55: "KorgKR55",
+      korgminipops: "KorgMiniPops",
+      yamaharm50: "YamahaRM50",
+      yamahary30: "YamahaRY30",
+      simmonssds5: "SimmonsSDS5",
+      tr808: "RolandTR808",
+      tr909: "RolandTR909",
+      tr707: "RolandTR707",
+      tr606: "RolandTR606"
+    };
+
+    const activeTracks = (this.sequencer && this.sequencer.tracks && this.sequencer.tracks.length > 0)
+      ? this.sequencer.tracks
+      : (this.tracks && this.tracks.length > 0 ? this.tracks : []);
+
+    const drumTracks = activeTracks.filter((t) => t.type !== "synth");
+    const trackEntries = [];
+
+    drumTracks.forEach((track, idx) => {
+      const note = track.note || (36 + idx);
+      const sound = track.sound || "bd";
+      const mKey = (track.machine || "rolandtr808").toLowerCase().replace(/[^a-z0-9]/g, "");
+      const bank = bankMap[mKey] || "RolandTR808";
+
+      const ch = this.synth ? this.synth.getOrCreateChannel(track.id) : null;
+      const pan = ch ? Math.round(((ch.pan + 1) / 2) * 100) / 100 : 0.5;
+
+      const macros = this.sequencer ? this.sequencer.getTrackMacros(idx) : { tune: 100, decay: 100 };
+      const tunePct = macros.tune !== undefined ? macros.tune : 100;
+      const semitones = Math.round(((tunePct - 100) / 100) * 12);
+      const speed = Math.round(Math.pow(2, semitones / 12) * 100) / 100;
+
+      const decayPct = macros.decay !== undefined ? macros.decay : 100;
+      const baseDecayMap = { bd: 0.6, sd: 0.35, hh: 0.1, oh: 0.45, cp: 0.25, lt: 0.5, ht: 0.4, rim: 0.1, cb: 0.2, cr: 1.2 };
+      const baseDecay = baseDecayMap[sound] || 0.4;
+      const decay = Math.round(baseDecay * (decayPct / 100) * 100) / 100;
+
+      const soundKey = track.strudelKey || (bank ? `${bank}_${sound}` : sound);
+      const cleanLabel = (track.label || track.name || track.id).replace(/['"\\]/g, "");
+      trackEntries.push(`  ${note}: { s: '${soundKey}', pan: ${pan}, decay: ${decay}, speed: ${speed} } /* ${cleanLabel} */`);
+    });
 
     const fullSnippet = `// === B166-sequenc-ER -> Strudel Live Bridge ===
 // 1. Illeszd be a strudel.cc szerkesztojebe
 // 2. Nyomj Ctrl+Enter-t a lejatszashoz!
 const midi = await midikeys('${cleanPort}');
-const drumMap = { 36: 'bd', 38: 'sd', 42: 'hh', 46: 'oh', 39: 'cp', 37: 'rim', 41: 'lt', 48: 'ht', 56: 'cb', 49: 'cr' };
+
+// Sávonkénti egyedi dobgép modellek, panoráma, lecsengés és hangolás:
+const trackMap = {
+${trackEntries.join(",\n")}
+};
 
 stack(
-  // 🥁 Dob savok a kivalasztott (${bankName}) dobgép hangmintáival:
-  midi().filterValues(v => v.note in drumMap)
-        .withValue(v => ({ ...v, s: drumMap[v.note] }))
-        .bank('${bankName}'),
+  // 🥁 Dob sávok egyedi dobgép mintákkal, panorámával és hangolással:
+  midi().filterValues(v => v.note in trackMap)
+        .withValue(v => {
+          const t = trackMap[v.note];
+          return {
+            ...v,
+            s: t.s,
+            pan: t.pan,
+            decay: t.decay,
+            speed: t.speed
+          };
+        }),
 
-  // 🎹 Szintetizator savok (Synth 1, Synth 2, Synth 3 dallamok):
-  midi().filterValues(v => !(v.note in drumMap))
+  // 🎹 Szintetizátor sávok (Synth 1, Synth 2, Synth 3 dallamok):
+  midi().filterValues(v => !(v.note in trackMap))
         .sound('sawtooth')
         .lpf(1800)
         .decay(0.35)
 )`;
 
     this.strudelFullSnippet = fullSnippet;
-    this.strudelMiniSnippetEl.textContent = `const m = await midikeys('${cleanPort}'); stack(m().filterValues(v => v.note in drumMap).withValue(v => ({ ...v, s: drumMap[v.note] })).bank('${bankName}'), ...)`;
+    this.strudelMiniSnippetEl.textContent = `const m = await midikeys('${cleanPort}'); stack(m().filterValues(v => v.note in trackMap).withValue(v => ({ ...v, s: trackMap[v.note].s, pan: trackMap[v.note].pan }))...)`;
   }
 
   populateDrumMachines(profiles, selectedKey = "tr808") {

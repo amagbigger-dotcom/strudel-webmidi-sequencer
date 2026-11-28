@@ -141,6 +141,15 @@ export class MidiService {
     }, durationMs);
   }
 
+  sendCC(controller, value, channel = 0) {
+    if (!this.selectedOutput) return;
+    const ch = Math.max(0, Math.min(15, Number(channel)));
+    const ccn = Math.max(0, Math.min(127, Number(controller)));
+    const ccv = Math.max(0, Math.min(127, Math.round(Number(value))));
+    const status = 0xB0 + ch;
+    this.selectedOutput.send([status, ccn, ccv]);
+  }
+
   sendStart() {
     if (this.selectedOutput) {
       this.selectedOutput.send([0xFA]);
