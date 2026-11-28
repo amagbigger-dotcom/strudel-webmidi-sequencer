@@ -1,22 +1,26 @@
 # AKTUÁLIS FEJLESZTÉSI STÁTUSZ & SPRINT (STATUS)
 
-* **Legutolsó stabil mérföldkő:** Build #34 (Zéró Indítási Latency, 24-Tick Csúszóablak Clock Követés, CPU Terhelés Megszüntetése)
-* **Dátum:** 2026. november 28. 20:33
-* **Telepített / Futtatható bináris:** `c:\gitrepo\strudel-webmidi-sequencer\B166-sequenc-ER.exe` (7 706 985 bájt)
+* **Legutolsó stabil mérföldkő:** Build #35 (Sync Offset / Phase Align Nudge Vezérlő & Valós Idejű Latency Kompenzáció)
+* **Dátum:** 2026. november 28. 21:25
+* **Telepített / Futtatható bináris:** `c:\gitrepo\strudel-webmidi-sequencer\B166-sequenc-ER.exe` (7 706 556 bájt)
 * **Környezet:** Windows x64, Python 3 HTTP szerver (8000-es port), WebMIDI API, Web Audio API, Chromium böngésző app-módban (`--app=http://localhost:8000`).
 
 ---
 
 ## 1. Jelenlegi Fókusz / Sprint
-* **Fő cél:** Azonnali indítás és atomi pontosságú külső szinkronizáció:
-  1. **Zéró Indítási Késleltetés:** Az indítási felkészülés 80 ms-ról azonnali 5 ms-ra csökkentve (`nextStepTime = now + 0.005`), így a szekvenszer a Play leütésének pillanatában késleltetés nélkül, fázishelyesen indul.
-  2. **Fő-szál CPU Terhelés Megszüntetése:** Eltávolítva a másodpercenként 55-ször lefutó felesleges Strudel kód újragenerálás az `updateStatusDisplay` metódusból. A státusz és BPM kijelzés csak kerekített értékváltozáskor frissül.
-  3. **24-Tick Csúszóablakos Órajel-követés (`midi.js`):** A külső MIDI órajel BPM mérése 24 pulzus (1 teljes negyed hang) csúszóablakán átlagolódik, teljesen kisimítva a Windows időzítő jitterét.
-  4. **Automatikus Külső Szinkron:** Ha külső MIDI Start (`0xFA`) vagy Clock (`0xF8`) érkezik, a rendszer azonnal automatikusan External Sync módba vált és igazodik a külső forráshoz.
+* **Fő cél:** Valós idejű fázisigazítás és hardveres latency kompenzáció (Sync Offset / Nudge):
+  1. **Sync Offset / Phase Align Nudge Vezérlő:** Közvetlenül a felső eszköztáron (a Sync menü mellett) elérhető valós idejű fázisigazító egység.
+  2. **Interaktív Nudge gombok és csúszka:** `<<` (-10 ms), `<` (-1 ms), kattintható badge (`0 ms` reset), `>` (+1 ms), `>>` (+10 ms), és finomhangoló csúszka (`-100 ms .. +100 ms`).
+  3. **Valós idejű Audio DSP eltolás:** Az eltolási érték valós időben belenyúl a lépések és a hangmotor megszólalási idejébe, így a DJ zenék vagy külső DAW beatje mellé fülre azonnal, tökéletes fázisba (0.0 ms eltérés) lehet húzni a dobgépet.
+  4. **Perzisztens mentés:** A `syncOffsetMs` bekerült az exportálási és importálási JSON projektstruktúrába is.
 
 ---
 
-## 2. Legutóbb Elkészült Funkciók (Build #1 – #34)
+## 2. Legutóbb Elkészült Funkciók (Build #1 – #35)
+* [x] **Sync Offset / Phase Align Nudge Vezérlő (Build #35):**
+  - **Új UI Toolbar Vezérlő (`index.html`, `css/style.css`, `ui.js`):** Megjelent a Sync Offset gombcsoport és csúszka.
+  - **Valós Idejű Fáziseltolás (`sequencer.js`, `app.js`):** A `syncOffsetMs` minden lépés `offsetMs` értékéhez hozzáadódik, lehetővé téve a hangkártya (WASAPI / ASIO) pufferméretéből adódó fix késleltetések azonnali füllel történő kiegyenlítését.
+  - **Friss Standalone EXE:** `B166-sequenc-ER.exe` újrafordítva (7 706 556 bájt).
 * [x] **Zéró Indítási Latency & 24-Tick Csúszóablak Clock Követés (Build #34):**
   - **80 ms Latency Eltávolítva (`sequencer.js`):** A korábbi 80 ms-os indítási késleltetés azonnali 5 ms-ra csökkentve.
   - **Fő-szál CPU Thrashing Megszüntetése (`app.js`):** Megszűnt a 55 Hz-es DOM szövegmező újrarajzolás.

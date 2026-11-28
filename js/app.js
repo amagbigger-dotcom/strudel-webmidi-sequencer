@@ -317,6 +317,7 @@ async function init() {
           ui.bpmSliderEl.value = sequencer.bpm;
           ui.syncSwingControls(sequencer.swing);
           ui.syncModeSelectEl.value = sequencer.syncMode;
+          ui.setSyncOffset(sequencer.syncOffsetMs || 0);
           ui.renderGrid(sequencer.pattern, sequencer.tracks, sequencer.currentPage, ui.selectedTrackId, sequencer.probabilities, sequencer);
           ui.renderMixer(sequencer.tracks, synth);
           ui.selectTrack(ui.selectedTrackId || sequencer.tracks[0]?.id);
@@ -392,6 +393,9 @@ async function init() {
       sequencer.setSyncMode(mode);
       ui.updateSyncMode(mode === "external");
       updateStatusDisplay();
+    },
+    onSyncOffsetChange: (offsetMs) => {
+      sequencer.setSyncOffset(offsetMs);
     },
     onBpmChange: (val) => {
       sequencer.setBpm(val);

@@ -47,6 +47,18 @@
           </select>
         </div>
 
+        <div class="field-compact sync-offset-field" id="syncOffsetGroup" title="Szinkron fáziseltolás és késleltetés-kompenzáció (±100 ms)">
+          <label for="syncOffsetSlider">Sync Offset / Nudge</label>
+          <div class="sync-offset-inner">
+            <button id="syncNudgeDownFastBtn" class="nudge-btn" type="button" title="-10 ms késleltetés">&lt;&lt;</button>
+            <button id="syncNudgeDownBtn" class="nudge-btn" type="button" title="-1 ms">&lt;</button>
+            <span id="syncOffsetDisplay" class="sync-offset-badge" title="Kattints a nullázáshoz (0 ms)">0 ms</span>
+            <button id="syncNudgeUpBtn" class="nudge-btn" type="button" title="+1 ms">&gt;</button>
+            <button id="syncNudgeUpFastBtn" class="nudge-btn" type="button" title="+10 ms siettetés">&gt;&gt;</button>
+            <input id="syncOffsetSlider" type="range" min="-100" max="100" value="0" step="1" title="Finomhangolás csúszkával (-100ms .. +100ms)" />
+          </div>
+        </div>
+
         <div class="field-compact tempo-field">
           <label for="bpmInput">BPM</label>
           <div class="tempo-inner">

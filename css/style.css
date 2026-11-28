@@ -130,6 +130,67 @@ html, body {
   width: 55px;
 }
 
+.sync-offset-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sync-offset-inner {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.sync-offset-inner .nudge-btn {
+  padding: 3px 5px;
+  font-size: 0.65rem;
+  font-weight: 700;
+  line-height: 1;
+  background: #171f2f;
+  border: 1px solid #283548;
+  color: #38bdf8;
+  border-radius: 3px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.sync-offset-inner .nudge-btn:hover {
+  background: #253347;
+  color: #fff;
+  border-color: #38bdf8;
+}
+
+.sync-offset-inner .nudge-btn:active {
+  background: #0284c7;
+  color: #fff;
+}
+
+.sync-offset-badge {
+  font-family: monospace;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #86efac;
+  background: #0d131f;
+  border: 1px solid #283548;
+  border-radius: 3px;
+  padding: 3px 6px;
+  min-width: 48px;
+  text-align: center;
+  cursor: pointer;
+  user-select: none;
+}
+
+.sync-offset-badge:hover {
+  border-color: #38bdf8;
+  color: #fff;
+}
+
+.sync-offset-inner input[type="range"] {
+  width: 65px;
+  accent-color: #38bdf8;
+}
+
 #drumMachineSelect { min-width: 180px; }
 #midiOutSelect { min-width: 135px; }
 #midiInSelect { min-width: 135px; }

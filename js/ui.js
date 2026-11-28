@@ -45,6 +45,13 @@ export class SequencerUI {
     this.loadProjectBtnEl = document.getElementById("loadProjectBtn");
     this.loadProjectFileInputEl = document.getElementById("loadProjectFileInput");
     this.syncModeSelectEl = document.getElementById("syncModeSelect");
+    this.syncOffsetGroupEl = document.getElementById("syncOffsetGroup");
+    this.syncOffsetSliderEl = document.getElementById("syncOffsetSlider");
+    this.syncOffsetDisplayEl = document.getElementById("syncOffsetDisplay");
+    this.syncNudgeDownFastBtnEl = document.getElementById("syncNudgeDownFastBtn");
+    this.syncNudgeDownBtnEl = document.getElementById("syncNudgeDownBtn");
+    this.syncNudgeUpBtnEl = document.getElementById("syncNudgeUpBtn");
+    this.syncNudgeUpFastBtnEl = document.getElementById("syncNudgeUpFastBtn");
     this.bpmInputEl = document.getElementById("bpmInput");
     this.bpmSliderEl = document.getElementById("bpmSlider");
     this.swingInputEl = document.getElementById("swingInput");
@@ -269,6 +276,59 @@ export class SequencerUI {
     }
 
     this.syncModeSelectEl.addEventListener("change", handlers.onSyncChange);
+
+    // Sync Offset / Phase Align Nudge vezérlés
+    const updateSyncOffsetUi = (val) => {
+      const clamped = Math.max(-100, Math.min(100, Math.round(Number(val) || 0)));
+      if (this.syncOffsetSliderEl) this.syncOffsetSliderEl.value = clamped;
+      if (this.syncOffsetDisplayEl) {
+        this.syncOffsetDisplayEl.textContent = clamped === 0 ? "0 ms" : (clamped > 0 ? `+${clamped} ms` : `${clamped} ms`);
+        this.syncOffsetDisplayEl.style.color = clamped === 0 ? "#86efac" : (clamped > 0 ? "#38bdf8" : "#f59e0b");
+      }
+      if (handlers.onSyncOffsetChange) {
+        handlers.onSyncOffsetChange(clamped);
+      }
+    };
+
+    if (this.syncOffsetSliderEl) {
+      this.syncOffsetSliderEl.addEventListener("input", (e) => {
+        updateSyncOffsetUi(e.target.value);
+      });
+    }
+
+    if (this.syncNudgeDownFastBtnEl) {
+      this.syncNudgeDownFastBtnEl.addEventListener("click", () => {
+        const cur = Number(this.syncOffsetSliderEl?.value || 0);
+        updateSyncOffsetUi(cur - 10);
+      });
+    }
+
+    if (this.syncNudgeDownBtnEl) {
+      this.syncNudgeDownBtnEl.addEventListener("click", () => {
+        const cur = Number(this.syncOffsetSliderEl?.value || 0);
+        updateSyncOffsetUi(cur - 1);
+      });
+    }
+
+    if (this.syncNudgeUpBtnEl) {
+      this.syncNudgeUpBtnEl.addEventListener("click", () => {
+        const cur = Number(this.syncOffsetSliderEl?.value || 0);
+        updateSyncOffsetUi(cur + 1);
+      });
+    }
+
+    if (this.syncNudgeUpFastBtnEl) {
+      this.syncNudgeUpFastBtnEl.addEventListener("click", () => {
+        const cur = Number(this.syncOffsetSliderEl?.value || 0);
+        updateSyncOffsetUi(cur + 10);
+      });
+    }
+
+    if (this.syncOffsetDisplayEl) {
+      this.syncOffsetDisplayEl.addEventListener("click", () => {
+        updateSyncOffsetUi(0);
+      });
+    }
 
     this.bpmInputEl.addEventListener("input", (e) => handlers.onBpmChange(e.target.value));
     this.bpmSliderEl.addEventListener("input", (e) => handlers.onBpmChange(e.target.value));
@@ -2876,6 +2936,15 @@ stack(
   updateSyncMode(isExternal) {
     this.bpmInputEl.disabled = isExternal;
     this.bpmSliderEl.disabled = isExternal;
+  }
+
+  setSyncOffset(val) {
+    const clamped = Math.max(-100, Math.min(100, Math.round(Number(val) || 0)));
+    if (this.syncOffsetSliderEl) this.syncOffsetSliderEl.value = clamped;
+    if (this.syncOffsetDisplayEl) {
+      this.syncOffsetDisplayEl.textContent = clamped === 0 ? "0 ms" : (clamped > 0 ? `+${clamped} ms` : `${clamped} ms`);
+      this.syncOffsetDisplayEl.style.color = clamped === 0 ? "#86efac" : (clamped > 0 ? "#38bdf8" : "#f59e0b");
+    }
   }
 
   getChannel() {

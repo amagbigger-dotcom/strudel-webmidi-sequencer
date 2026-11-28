@@ -216,6 +216,11 @@ export class Sequencer {
     }
   }
 
+  setSyncOffset(offsetMs) {
+    this.syncOffsetMs = Math.max(-100, Math.min(100, Math.round(Number(offsetMs) || 0)));
+    return this.syncOffsetMs;
+  }
+
   // --- Sáv-specifikus körhossz (Start-End) és Lejátszási Irány ---
   setTrackLoopRange(trackIdx, startStep, endStep) {
     if (!this.trackSettings[trackIdx]) return;
@@ -690,7 +695,7 @@ export class Sequencer {
         velocity: effectiveVel,
         probability: prob,
         microtiming: (this.microtimings[tIdx] ? this.microtimings[tIdx][curS] : DEFAULT_MICROTIMING),
-        offsetMs: getMicrotimingOffsetMs(this.microtimings[tIdx] ? this.microtimings[tIdx][curS] : DEFAULT_MICROTIMING, stepDurationMs),
+        offsetMs: getMicrotimingOffsetMs(this.microtimings[tIdx] ? this.microtimings[tIdx][curS] : DEFAULT_MICROTIMING, stepDurationMs) + (this.syncOffsetMs || 0),
         voiceParams: stepVoiceValues,
         willPlay
       });
@@ -761,6 +766,7 @@ export class Sequencer {
       bpm: this.bpm,
       swing: this.swing,
       syncMode: this.syncMode,
+      syncOffsetMs: this.syncOffsetMs,
       tracks: this.tracks.map((t) => ({ ...t })),
       pattern: this.pattern.map((row) => [...row]),
       probabilities: this.probabilities.map((row) => [...row]),
@@ -779,6 +785,7 @@ export class Sequencer {
     if (state.bpm) this.bpm = Number(state.bpm);
     if (state.swing !== undefined) this.swing = Number(state.swing);
     if (state.syncMode) this.syncMode = state.syncMode;
+    if (typeof state.syncOffsetMs === "number") this.syncOffsetMs = state.syncOffsetMs;
     if (Array.isArray(state.tracks)) {
       state.tracks.forEach((st, idx) => {
         if (this.tracks[idx]) {
