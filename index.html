@@ -609,7 +609,7 @@
     <footer class="strudel-footer">
       <div class="strudel-status-line">
         <span class="strudel-label">⚡ Strudel.cc élő szinkronizáció:</span>
-        <code id="strudelMiniSnippet">const kb = await midikeys('loopMIDI Port'); kb().bank('RolandTR808')</code>
+        <code id="strudelMiniSnippet">const m = await midikeys('loopMIDI Port'); stack(m().filterValues(v => v.note in drumMap).withValue(v => ({ ...v, s: drumMap[v.note] })).bank('RolandTR808'), ...)</code>
       </div>
       <div class="strudel-btn-group">
         <button type="button" id="copyStrudelBtn" class="btn-cyan">📋 Kód másolása</button>

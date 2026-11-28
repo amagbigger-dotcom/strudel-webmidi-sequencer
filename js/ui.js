@@ -2500,7 +2500,11 @@ export class SequencerUI {
 
   updateStrudelSnippet(portName = "loopMIDI Port", profile = null) {
     if (!this.strudelMiniSnippetEl) return;
-    const cleanPort = portName || "loopMIDI Port";
+    let cleanPort = "loopMIDI Port";
+    if (portName && portName !== "nincs kimenet" && portName !== "nincs bemenet") {
+      cleanPort = portName.replace(/['"\\]/g, "").trim();
+    }
+    if (!cleanPort) cleanPort = "loopMIDI Port";
 
     // Aktív dobgép bank neve a Strudelhez
     let bankName = "RolandTR808";
@@ -2535,20 +2539,27 @@ export class SequencerUI {
       bankName = bankMap[pKey] || (pKey.charAt(0).toUpperCase() + pKey.slice(1));
     }
 
-    const fullSnippet = `// === B166-sequenc-ER -> Strudel.cc Live Bridge ===
-// Illeszd be a strudel.cc szerkesztojebe es nyomj Ctrl+Enter-t!
-const midi = await midikeys("${cleanPort}");
-const drumMap = { 36:"bd", 38:"sd", 42:"hh", 46:"oh", 39:"cp", 41:"lt", 48:"ht", 37:"rim", 56:"cb", 49:"cr" };
+    const fullSnippet = `// === B166-sequenc-ER -> Strudel Live Bridge ===
+// 1. Illeszd be a strudel.cc szerkesztojebe
+// 2. Nyomj Ctrl+Enter-t a lejatszashoz!
+const midi = await midikeys('${cleanPort}');
+const drumMap = { 36: 'bd', 38: 'sd', 42: 'hh', 46: 'oh', 39: 'cp', 37: 'rim', 41: 'lt', 48: 'ht', 56: 'cb', 49: 'cr' };
 
 stack(
-  midi().filter(e => e.midichan === 9).s(n => drumMap[n] || "bd").bank("${bankName}"),
-  midi().filter(e => e.midichan === 0).s("sawtooth").lpf(1400),
-  midi().filter(e => e.midichan === 1).s("square").decay(0.35),
-  midi().filter(e => e.midichan === 2).s("triangle").decay(0.2)
+  // 🥁 Dob savok a kivalasztott (${bankName}) dobgép hangmintáival:
+  midi().filterValues(v => v.note in drumMap)
+        .withValue(v => ({ ...v, s: drumMap[v.note] }))
+        .bank('${bankName}'),
+
+  // 🎹 Szintetizator savok (Synth 1, Synth 2, Synth 3 dallamok):
+  midi().filterValues(v => !(v.note in drumMap))
+        .sound('sawtooth')
+        .lpf(1800)
+        .decay(0.35)
 )`;
 
     this.strudelFullSnippet = fullSnippet;
-    this.strudelMiniSnippetEl.textContent = `const m = await midikeys('${cleanPort}'); stack(m().filter(e => e.midichan === 9).s(n => drumMap[n]).bank('${bankName}'), ...)`;
+    this.strudelMiniSnippetEl.textContent = `const m = await midikeys('${cleanPort}'); stack(m().filterValues(v => v.note in drumMap).withValue(v => ({ ...v, s: drumMap[v.note] })).bank('${bankName}'), ...)`;
   }
 
   populateDrumMachines(profiles, selectedKey = "tr808") {
