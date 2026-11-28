@@ -416,7 +416,18 @@ export class SequencerUI {
 
   // --- Fül 1: Makró Súlyozók Kezelése (0% .. 100% .. 200%) ---
   initInspectorVoiceControls() {
-    // 1. Strudel Dobgép Modell váltás a kiválasztott sávon
+    // 1. Dobgép katalógus azonnali előtöltése a legördülőbe
+    if (this.trackMachineSelectEl && this.trackMachineSelectEl.options.length === 0) {
+      this.trackMachineSelectEl.innerHTML = "";
+      DRUM_CATALOG.forEach((m) => {
+        const opt = document.createElement("option");
+        opt.value = m.id;
+        opt.textContent = m.name;
+        this.trackMachineSelectEl.appendChild(opt);
+      });
+    }
+
+    // 2. Strudel Dobgép Modell váltás a kiválasztott sávon
     if (this.trackMachineSelectEl) {
       this.trackMachineSelectEl.addEventListener("change", (e) => {
         const machineId = e.target.value;
@@ -447,6 +458,7 @@ export class SequencerUI {
             opt.textContent = `${i + 1} / ${variationsCount}`;
             this.trackVariationSelectEl.appendChild(opt);
           }
+          this.trackVariationSelectEl.value = 0;
         }
 
         const strudelKey = firstSound ? firstSound.strudelKey : `${machineId}_${soundId}`;
@@ -480,6 +492,7 @@ export class SequencerUI {
             opt.textContent = `${i + 1} / ${variationsCount}`;
             this.trackVariationSelectEl.appendChild(opt);
           }
+          this.trackVariationSelectEl.value = 0;
         }
 
         const strudelKey = soundObj ? soundObj.strudelKey : `${machineId}_${soundId}`;
@@ -578,8 +591,9 @@ export class SequencerUI {
       const isDrum = trackId && !trackId.startsWith("synth") && trackId !== "master";
       this.drumSoundSelectorBoxEl.style.display = isDrum ? "flex" : "none";
 
-      if (isDrum && this.tracks) {
-        const trackObj = this.tracks.find((t) => t.id === trackId);
+      if (isDrum) {
+        const trackObj = (this.tracks && this.tracks.find((t) => t.id === trackId)) ||
+                         (this.sequencer && this.sequencer.tracks && this.sequencer.tracks.find((t) => t.id === trackId));
         const curMachine = (trackObj && trackObj.machine) ? trackObj.machine : "rolandtr808";
         const curSound = (trackObj && trackObj.sound) ? trackObj.sound : "bd";
         const curVar = (trackObj && typeof trackObj.variation === "number") ? trackObj.variation : 0;
@@ -1300,7 +1314,7 @@ export class SequencerUI {
       this.synthControlsContainerEl.style.display = isSynth ? "" : "none";
     }
 
-    const label = trackObj ? trackObj.label : trackId;
+    const label = trackObj ? (trackObj.label || trackObj.name || trackId) : trackId;
 
     // 1. Frissítjük a szekvenszer aktív sáv nevét
     if (this.activeTrackTagEl) {
@@ -1353,7 +1367,7 @@ export class SequencerUI {
       btn.className = "quick-track-btn";
       btn.dataset.trackId = track.id;
       btn.textContent = track.id.toUpperCase();
-      btn.title = track.label;
+      btn.title = track.label || track.name || track.id;
       if (track.id === this.selectedTrackId) btn.classList.add("active");
 
       btn.addEventListener("click", () => {
@@ -1394,7 +1408,7 @@ export class SequencerUI {
     this.updateTrackLoopControls(trackSettings);
 
     if (this.activeTrackTagEl && currentTrack) {
-      this.activeTrackTagEl.textContent = currentTrack.label;
+      this.activeTrackTagEl.textContent = currentTrack.label || currentTrack.name || currentTrack.id;
       this.activeTrackTagEl.style.color = currentTrack.color || "";
     }
 
@@ -2011,12 +2025,13 @@ export class SequencerUI {
       // Fejléc: Csak a hangszer neve! (NEM a note szám)
       const title = document.createElement("div");
       title.className = "ch-title";
-      title.title = track.label;
+      const lbl = track.label || track.name || track.id;
+      title.title = lbl;
       if (isSynth) {
         title.style.color = track.color;
-        title.textContent = track.shortLabel || track.label;
+        title.textContent = track.shortLabel || lbl;
       } else {
-        title.textContent = track.label.split("(")[0].trim();
+        title.textContent = lbl.split("(")[0].trim();
       }
 
       strip.addEventListener("click", (e) => {

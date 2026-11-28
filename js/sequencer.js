@@ -264,7 +264,10 @@ export class Sequencer {
     track.sound = soundId;
     track.variation = Number(variation) || 0;
     track.strudelKey = strudelKey || `${machineId}_${soundId}`;
-    if (label) track.name = label;
+    if (label) {
+      track.name = label;
+      track.label = label;
+    }
     return track;
   }
 

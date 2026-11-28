@@ -362,6 +362,7 @@ async function init() {
 
   ui.renderGrid(sequencer.pattern, sequencer.tracks, sequencer.currentPage, sequencer.tracks[0]?.id, sequencer.probabilities, sequencer);
   ui.renderMixer(sequencer.tracks, synth);
+  ui.selectTrack(sequencer.tracks[0]?.id || "drum1");
   ui.updateSyncMode(sequencer.syncMode === "external");
   updateStatusDisplay();
 

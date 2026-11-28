@@ -54,6 +54,7 @@ export function applyMacroWeight(stepVal127, macroPercent) {
 export const DEFAULT_SYNTH_TRACKS = [
   {
     id: "synth1",
+    name: "Synth 1: Acid Bass",
     label: "Synth 1: Acid Bass",
     shortLabel: "SYNTH 1",
     type: "synth",
@@ -63,6 +64,7 @@ export const DEFAULT_SYNTH_TRACKS = [
   },
   {
     id: "synth2",
+    name: "Synth 2: Poly Lead",
     label: "Synth 2: Poly Lead",
     shortLabel: "SYNTH 2",
     type: "synth",
@@ -72,6 +74,7 @@ export const DEFAULT_SYNTH_TRACKS = [
   },
   {
     id: "synth3",
+    name: "Synth 3: Pluck Pad",
     label: "Synth 3: Pluck Pad",
     shortLabel: "SYNTH 3",
     type: "synth",
@@ -322,16 +325,16 @@ export const STEP_VOICE_PARAMS = [
 ];
 
 export const DEFAULT_DRUM_TRACKS = [
-  { id: "drum1", name: "1: Kick (BD)", type: "drum", machine: "rolandtr808", sound: "bd", variation: 0, strudelKey: "RolandTR808_bd", note: 36, color: "#ef4444" },
-  { id: "drum2", name: "2: Snare (SD)", type: "drum", machine: "rolandtr808", sound: "sd", variation: 0, strudelKey: "RolandTR808_sd", note: 38, color: "#f97316" },
-  { id: "drum3", name: "3: Closed Hat", type: "drum", machine: "rolandtr808", sound: "hh", variation: 0, strudelKey: "RolandTR808_hh", note: 42, color: "#eab308" },
-  { id: "drum4", name: "4: Open Hat", type: "drum", machine: "rolandtr808", sound: "oh", variation: 0, strudelKey: "RolandTR808_oh", note: 46, color: "#84cc16" },
-  { id: "drum5", name: "5: Hand Clap", type: "drum", machine: "rolandtr808", sound: "cp", variation: 0, strudelKey: "RolandTR808_cp", note: 39, color: "#10b981" },
-  { id: "drum6", name: "6: Low Tom", type: "drum", machine: "rolandtr808", sound: "lt", variation: 0, strudelKey: "RolandTR808_lt", note: 41, color: "#06b6d4" },
-  { id: "drum7", name: "7: High Tom", type: "drum", machine: "rolandtr808", sound: "ht", variation: 0, strudelKey: "RolandTR808_ht", note: 48, color: "#3b82f6" },
-  { id: "drum8", name: "8: Rimshot", type: "drum", machine: "rolandtr808", sound: "rim", variation: 0, strudelKey: "RolandTR808_rim", note: 37, color: "#8b5cf6" },
-  { id: "drum9", name: "9: Cowbell", type: "drum", machine: "rolandtr808", sound: "cb", variation: 0, strudelKey: "RolandTR808_cb", note: 56, color: "#ec4899" },
-  { id: "drum10", name: "10: Crash", type: "drum", machine: "rolandtr808", sound: "cr", variation: 0, strudelKey: "RolandTR808_cr", note: 49, color: "#f43f5e" }
+  { id: "drum1", name: "1: Kick (BD)", label: "1: Kick (BD)", type: "drum", machine: "rolandtr808", sound: "bd", variation: 0, strudelKey: "RolandTR808_bd", note: 36, color: "#ef4444" },
+  { id: "drum2", name: "2: Snare (SD)", label: "2: Snare (SD)", type: "drum", machine: "rolandtr808", sound: "sd", variation: 0, strudelKey: "RolandTR808_sd", note: 38, color: "#f97316" },
+  { id: "drum3", name: "3: Closed Hat", label: "3: Closed Hat", type: "drum", machine: "rolandtr808", sound: "hh", variation: 0, strudelKey: "RolandTR808_hh", note: 42, color: "#eab308" },
+  { id: "drum4", name: "4: Open Hat", label: "4: Open Hat", type: "drum", machine: "rolandtr808", sound: "oh", variation: 0, strudelKey: "RolandTR808_oh", note: 46, color: "#84cc16" },
+  { id: "drum5", name: "5: Hand Clap", label: "5: Hand Clap", type: "drum", machine: "rolandtr808", sound: "cp", variation: 0, strudelKey: "RolandTR808_cp", note: 39, color: "#10b981" },
+  { id: "drum6", name: "6: Low Tom", label: "6: Low Tom", type: "drum", machine: "rolandtr808", sound: "lt", variation: 0, strudelKey: "RolandTR808_lt", note: 41, color: "#06b6d4" },
+  { id: "drum7", name: "7: High Tom", label: "7: High Tom", type: "drum", machine: "rolandtr808", sound: "ht", variation: 0, strudelKey: "RolandTR808_ht", note: 48, color: "#3b82f6" },
+  { id: "drum8", name: "8: Rimshot", label: "8: Rimshot", type: "drum", machine: "rolandtr808", sound: "rim", variation: 0, strudelKey: "RolandTR808_rim", note: 37, color: "#8b5cf6" },
+  { id: "drum9", name: "9: Cowbell", label: "9: Cowbell", type: "drum", machine: "rolandtr808", sound: "cb", variation: 0, strudelKey: "RolandTR808_cb", note: 56, color: "#ec4899" },
+  { id: "drum10", name: "10: Crash", label: "10: Crash", type: "drum", machine: "rolandtr808", sound: "cr", variation: 0, strudelKey: "RolandTR808_cr", note: 49, color: "#f43f5e" }
 ];
 
 export const DEFAULT_TRACKS = [
@@ -354,16 +357,18 @@ function makeKitPreset(key, name, category, machineId, soundMap = {}, defaultCha
   ];
 
   const mObj = DRUM_MACHINES_MAP[machineId];
-  const tracks = defaultSlots.map((slot) => {
+  const drumTracks = defaultSlots.map((slot) => {
     const sId = soundMap[slot.sound] || slot.sound;
     let matched = mObj ? mObj.sounds.find(s => s.id === sId) : null;
     if (!matched && mObj && mObj.sounds.length > 0) {
       matched = mObj.sounds[0];
     }
     const sKey = matched ? matched.strudelKey : `${machineId}_${sId}`;
+    const cleanLabel = `${slot.id.replace("drum", "D")}: ${matched ? matched.label.split("(")[0].trim() : sId.toUpperCase()}`;
     return {
       id: slot.id,
-      name: `${slot.id.replace("drum", "D")}: ${matched ? matched.label.split("(")[0].trim() : sId.toUpperCase()}`,
+      name: cleanLabel,
+      label: cleanLabel,
       type: "drum",
       machine: machineId,
       sound: matched ? matched.id : sId,
@@ -373,6 +378,11 @@ function makeKitPreset(key, name, category, machineId, soundMap = {}, defaultCha
       color: slot.color
     };
   });
+
+  const tracks = [
+    ...drumTracks,
+    ...DEFAULT_SYNTH_TRACKS
+  ];
 
   return { key, name, category, defaultChannel, tracks };
 }
@@ -400,16 +410,17 @@ export const KIT_PRESETS = {
     category: "Speciális Hibrid Szettek",
     defaultChannel: 9,
     tracks: [
-      { id: "drum1", name: "D1: RM-50 Heavy Kick", type: "drum", machine: "yamaharm50", sound: "bd", variation: 2, strudelKey: "YamahaRM50_bd", note: 36, color: "#ef4444" },
-      { id: "drum2", name: "D2: 909 Snappy Snare", type: "drum", machine: "rolandtr909", sound: "sd", variation: 0, strudelKey: "RolandTR909_sd", note: 38, color: "#f97316" },
-      { id: "drum3", name: "D3: 808 Tight Hat", type: "drum", machine: "rolandtr808", sound: "hh", variation: 0, strudelKey: "RolandTR808_hh", note: 42, color: "#eab308" },
-      { id: "drum4", name: "D4: 909 Open Hat", type: "drum", machine: "rolandtr909", sound: "oh", variation: 0, strudelKey: "RolandTR909_oh", note: 46, color: "#84cc16" },
-      { id: "drum5", name: "D5: 808 Hand Clap", type: "drum", machine: "rolandtr808", sound: "cp", variation: 0, strudelKey: "RolandTR808_cp", note: 39, color: "#10b981" },
-      { id: "drum6", name: "D6: Simmons Low Tom", type: "drum", machine: "simmonssds5", sound: "lt", variation: 0, strudelKey: "SimmonsSDS5_lt", note: 41, color: "#06b6d4" },
-      { id: "drum7", name: "D7: Simmons High Tom", type: "drum", machine: "simmonssds5", sound: "ht", variation: 0, strudelKey: "SimmonsSDS5_ht", note: 48, color: "#3b82f6" },
-      { id: "drum8", name: "D8: LinnDrum Rimshot", type: "drum", machine: "linndrum", sound: "rim", variation: 0, strudelKey: "LinnDrum_rim", note: 37, color: "#8b5cf6" },
-      { id: "drum9", name: "D9: 808 Cowbell", type: "drum", machine: "rolandtr808", sound: "cb", variation: 0, strudelKey: "RolandTR808_cb", note: 56, color: "#ec4899" },
-      { id: "drum10", name: "D10: Korg M1 Crash", type: "drum", machine: "korgm1", sound: "cr", variation: 0, strudelKey: "KorgM1_cr", note: 49, color: "#f43f5e" }
+      { id: "drum1", name: "D1: RM-50 Heavy Kick", label: "D1: RM-50 Heavy Kick", type: "drum", machine: "yamaharm50", sound: "bd", variation: 2, strudelKey: "YamahaRM50_bd", note: 36, color: "#ef4444" },
+      { id: "drum2", name: "D2: 909 Snappy Snare", label: "D2: 909 Snappy Snare", type: "drum", machine: "rolandtr909", sound: "sd", variation: 0, strudelKey: "RolandTR909_sd", note: 38, color: "#f97316" },
+      { id: "drum3", name: "D3: 808 Tight Hat", label: "D3: 808 Tight Hat", type: "drum", machine: "rolandtr808", sound: "hh", variation: 0, strudelKey: "RolandTR808_hh", note: 42, color: "#eab308" },
+      { id: "drum4", name: "D4: 909 Open Hat", label: "D4: 909 Open Hat", type: "drum", machine: "rolandtr909", sound: "oh", variation: 0, strudelKey: "RolandTR909_oh", note: 46, color: "#84cc16" },
+      { id: "drum5", name: "D5: 808 Hand Clap", label: "D5: 808 Hand Clap", type: "drum", machine: "rolandtr808", sound: "cp", variation: 0, strudelKey: "RolandTR808_cp", note: 39, color: "#10b981" },
+      { id: "drum6", name: "D6: Simmons Low Tom", label: "D6: Simmons Low Tom", type: "drum", machine: "simmonssds5", sound: "lt", variation: 0, strudelKey: "SimmonsSDS5_lt", note: 41, color: "#06b6d4" },
+      { id: "drum7", name: "D7: Simmons High Tom", label: "D7: Simmons High Tom", type: "drum", machine: "simmonssds5", sound: "ht", variation: 0, strudelKey: "SimmonsSDS5_ht", note: 48, color: "#3b82f6" },
+      { id: "drum8", name: "D8: LinnDrum Rimshot", label: "D8: LinnDrum Rimshot", type: "drum", machine: "linndrum", sound: "rim", variation: 0, strudelKey: "LinnDrum_rim", note: 37, color: "#8b5cf6" },
+      { id: "drum9", name: "D9: 808 Cowbell", label: "D9: 808 Cowbell", type: "drum", machine: "rolandtr808", sound: "cb", variation: 0, strudelKey: "RolandTR808_cb", note: 56, color: "#ec4899" },
+      { id: "drum10", name: "D10: Korg M1 Crash", label: "D10: Korg M1 Crash", type: "drum", machine: "korgm1", sound: "cr", variation: 0, strudelKey: "KorgM1_cr", note: 49, color: "#f43f5e" },
+      ...DEFAULT_SYNTH_TRACKS
     ]
   }
 };
