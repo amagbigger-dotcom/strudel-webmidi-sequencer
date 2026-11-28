@@ -144,7 +144,7 @@ export class Sequencer {
     });
 
     // Sáv körhatárok & irány
-    this.trackSettings = newTracks.map((t) => {
+    this.trackSettings = this.tracks.map((t) => {
       if (savedSettings[t.id]) {
         return { ...savedSettings[t.id] };
       }
@@ -425,6 +425,7 @@ export class Sequencer {
 
     // Reseteljük a sávok lejátszófejeit a kezdőpontjukra
     this.trackSettings.forEach((ts) => {
+      if (!ts) return;
       const minS = Math.min(ts.startStep, ts.endStep) - 1;
       const maxS = Math.max(ts.startStep, ts.endStep) - 1;
       ts.currentStep = ts.direction === "reverse" ? maxS : minS;
@@ -447,6 +448,7 @@ export class Sequencer {
     this.currentStep = 0;
 
     this.trackSettings.forEach((ts) => {
+      if (!ts) return;
       const minS = Math.min(ts.startStep, ts.endStep) - 1;
       const maxS = Math.max(ts.startStep, ts.endStep) - 1;
       ts.currentStep = ts.direction === "reverse" ? maxS : minS;
@@ -465,7 +467,17 @@ export class Sequencer {
     const stepEvents = [];
 
     this.tracks.forEach((track, tIdx) => {
-      const ts = this.trackSettings[tIdx];
+      let ts = this.trackSettings[tIdx];
+      if (!ts) {
+        ts = {
+          startStep: 1,
+          endStep: 16,
+          direction: "forward",
+          currentStep: 0,
+          pingPongDir: 1
+        };
+        this.trackSettings[tIdx] = ts;
+      }
       const minS = Math.min(ts.startStep, ts.endStep) - 1;
       const maxS = Math.max(ts.startStep, ts.endStep) - 1;
 
