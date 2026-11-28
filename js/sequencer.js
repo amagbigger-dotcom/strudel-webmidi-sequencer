@@ -41,6 +41,7 @@ export class Sequencer {
     this.schedulerTimerId = null;
     this.scheduledUiEvents = [];
     this.uiRafId = null;
+    this.syncOffsetMs = 0;          // Latency kompenzáció külső szinkronhoz (-100 .. +100 ms)
   }
 
   setAudioContextGetter(fn) {
@@ -536,8 +537,8 @@ export class Sequencer {
 
     if (this.syncMode === "internal") {
       const now = this.getAudioTime();
-      // 80 ms felkészülési ablak a hangkártya, microtiming és MIDI pipeline indulásához
-      this.nextStepTime = now + 0.080;
+      // Azonnali 5 ms indítási felkészülés (megszűnt a 80 ms latency lag!)
+      this.nextStepTime = now + 0.005;
 
       this.runScheduler();
       this.schedulerTimerId = setInterval(() => this.runScheduler(), this.schedulerIntervalMs);
@@ -745,7 +746,9 @@ export class Sequencer {
   triggerCurrentStep(stepDurationMs) {
     if (!this.isPlaying || this.syncMode !== "external") return;
     const now = this.getAudioTime();
-    this.scheduleStepEvents(this.currentStep, now, stepDurationMs);
+    const offsetSec = (this.syncOffsetMs || 0) / 1000;
+    const targetAudioTime = Math.max(now, now + offsetSec);
+    this.scheduleStepEvents(this.currentStep, targetAudioTime, stepDurationMs);
     if (this.onStepVisual) {
       this.onStepVisual(this.currentStep);
     }

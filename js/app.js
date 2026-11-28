@@ -26,8 +26,6 @@ function updateStatusDisplay() {
     const bpmInfo = midi.measuredBpm ? `~${Math.round(midi.measuredBpm)} BPM` : "várakozás clock jelre...";
     ui.setStatus(`Sync: <strong>External MIDI Clock</strong> (${bpmInfo})<br>Bemenet: ${inName} → Kimenet: ${outName}`);
   }
-
-  ui.updateStrudelSnippet(outName, profile);
 }
 
 function onStepTrigger(stepEvents, globalStep, stepDurationMs, targetAudioTime = null) {
@@ -177,9 +175,14 @@ async function init() {
       updateStatusDisplay();
     },
     onClockStep: (stepDurationMs) => {
-      if (sequencer.syncMode === "external") {
-        sequencer.triggerCurrentStep(stepDurationMs);
+      // Ha külső órajel érkezik, azonnal automatikusan external módba kapcsolunk:
+      if (sequencer.syncMode !== "external") {
+        sequencer.setSyncMode("external");
+        ui.updateSyncMode(true);
+        if (ui.syncModeSelectEl) ui.syncModeSelectEl.value = "external";
+        updateStatusDisplay();
       }
+      sequencer.triggerCurrentStep(stepDurationMs);
     },
     onStart: (isStart) => {
       if (synth) {
@@ -187,6 +190,12 @@ async function init() {
         if (synth.ctx && synth.ctx.state === "suspended") {
           synth.ctx.resume();
         }
+      }
+      // Külső Start esetén automatikus external sync mód:
+      if (sequencer.syncMode !== "external") {
+        sequencer.setSyncMode("external");
+        ui.updateSyncMode(true);
+        if (ui.syncModeSelectEl) ui.syncModeSelectEl.value = "external";
       }
       if (isStart) {
         sequencer.currentStep = 0;
@@ -208,10 +217,11 @@ async function init() {
       updateStatusDisplay();
     },
     onBpmUpdate: () => {
-      if (sequencer.syncMode === "external") {
-        if (midi.measuredBpm) {
-          synth.setBpm(midi.measuredBpm);
-        }
+      if (sequencer.syncMode === "external" && midi.measuredBpm) {
+        const roundBpm = Math.round(midi.measuredBpm);
+        synth.setBpm(midi.measuredBpm);
+        sequencer.setBpm(roundBpm);
+        ui.syncTempoControls(roundBpm);
         updateStatusDisplay();
       }
     }

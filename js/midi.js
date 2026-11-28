@@ -138,19 +138,33 @@ export class MidiService {
     // 5. Realtime Clock Pulse (24 PPQN - 0xF8)
     if (status === 0xF8) {
       const now = performance.now();
-      if (this.lastClockTimestamp > 0) {
-        const deltaMs = now - this.lastClockTimestamp;
-        const instantBpm = 60000 / (deltaMs * 24);
+      if (!this.clockHistory) this.clockHistory = [];
+      this.clockHistory.push(now);
+      if (this.clockHistory.length > 25) {
+        this.clockHistory.shift();
+      }
+
+      // Jitter-mentes BPM számítás 24 pulzuson (1 teljes negyed hangon) átlagolva:
+      if (this.clockHistory.length >= 7) {
+        const spanMs = now - this.clockHistory[0];
+        const ticksInSpan = this.clockHistory.length - 1;
+        const tickAvgMs = spanMs / ticksInSpan;
+        const instantBpm = 60000 / (tickAvgMs * 24);
         if (instantBpm >= 30 && instantBpm <= 300) {
-          this.measuredBpm = this.measuredBpm ? this.measuredBpm * 0.85 + instantBpm * 0.15 : instantBpm;
-          if (this.onBpmUpdate) this.onBpmUpdate(this.measuredBpm);
+          const oldRounded = this.measuredBpm ? Math.round(this.measuredBpm) : 0;
+          this.measuredBpm = instantBpm;
+          const newRounded = Math.round(this.measuredBpm);
+          if (newRounded !== oldRounded && this.onBpmUpdate) {
+            this.onBpmUpdate(this.measuredBpm);
+          }
         }
       }
       this.lastClockTimestamp = now;
 
       // 24 PPQN / 4 = 6 órajel pulzus egy 16-od lépésre
       if (this.externalClockCount % 6 === 0) {
-        const estStepMs = this.measuredBpm ? (60 / this.measuredBpm / 4) * 1000 : 100;
+        const estStepMs = this.measuredBpm ? (60 / this.measuredBpm / 4) * 1000 : (this.lastStepDurationMs || 100);
+        this.lastStepDurationMs = estStepMs;
         if (this.onClockStep) this.onClockStep(estStepMs);
       }
       this.externalClockCount++;

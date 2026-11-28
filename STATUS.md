@@ -1,22 +1,28 @@
 # AKTUÁLIS FEJLESZTÉSI STÁTUSZ & SPRINT (STATUS)
 
-* **Legutolsó stabil mérföldkő:** Build #33 (Külső MIDI Play/Stop Kétirányú Javítás, MMC SysEx, Transport CC, All Notes Off)
-* **Dátum:** 2026. november 28. 20:25
-* **Telepített / Futtatható bináris:** `c:\gitrepo\strudel-webmidi-sequencer\B166-sequenc-ER.exe` (7 706 947 bájt)
+* **Legutolsó stabil mérföldkő:** Build #34 (Zéró Indítási Latency, 24-Tick Csúszóablak Clock Követés, CPU Terhelés Megszüntetése)
+* **Dátum:** 2026. november 28. 20:33
+* **Telepített / Futtatható bináris:** `c:\gitrepo\strudel-webmidi-sequencer\B166-sequenc-ER.exe` (7 706 985 bájt)
 * **Környezet:** Windows x64, Python 3 HTTP szerver (8000-es port), WebMIDI API, Web Audio API, Chromium böngésző app-módban (`--app=http://localhost:8000`).
 
 ---
 
 ## 1. Jelenlegi Fókusz / Sprint
-* **Fő cél:** Teljes kétirányú Külső MIDI szinkronizáció és vezérlés:
-  1. **Külső MIDI Play/Stop fogadás:** Beérkező Realtime Start (`0xFA`), Continue (`0xFB`), Stop (`0xFC`), MMC SysEx Play/Stop (pl. Arturia, Novation, Akai billentyűzetek), és Transport CC (CC 41, 42, 115, 116, 117) vezérlők támogatása.
-  2. **Web Audio felébresztés:** Külső MIDI Start esetén az `AudioContext` azonnali automatikus feloldása (`resume()`), így nem némul el a hangkártya.
-  3. **Külső MIDI Play/Stop küldés & All Notes Off:** Belső és külső módban is azonnali `0xFA` Start és `0xFC` Stop kiküldése a kiválasztott MIDI Out portra, leálláskor All Notes Off (`CC 123`) és All Sound Off (`CC 120`) kiküldésével az összes csatornára (beragadó hangok megszűnése).
-  4. **Külső Clock léptetési hiba javítása:** Kijavítva a `triggerCurrentStep` logikai hibája (`!this.isPlaying || this.syncMode !== "external"`).
+* **Fő cél:** Azonnali indítás és atomi pontosságú külső szinkronizáció:
+  1. **Zéró Indítási Késleltetés:** Az indítási felkészülés 80 ms-ról azonnali 5 ms-ra csökkentve (`nextStepTime = now + 0.005`), így a szekvenszer a Play leütésének pillanatában késleltetés nélkül, fázishelyesen indul.
+  2. **Fő-szál CPU Terhelés Megszüntetése:** Eltávolítva a másodpercenként 55-ször lefutó felesleges Strudel kód újragenerálás az `updateStatusDisplay` metódusból. A státusz és BPM kijelzés csak kerekített értékváltozáskor frissül.
+  3. **24-Tick Csúszóablakos Órajel-követés (`midi.js`):** A külső MIDI órajel BPM mérése 24 pulzus (1 teljes negyed hang) csúszóablakán átlagolódik, teljesen kisimítva a Windows időzítő jitterét.
+  4. **Automatikus Külső Szinkron:** Ha külső MIDI Start (`0xFA`) vagy Clock (`0xF8`) érkezik, a rendszer azonnal automatikusan External Sync módba vált és igazodik a külső forráshoz.
 
 ---
 
-## 2. Legutóbb Elkészült Funkciók (Build #1 – #33)
+## 2. Legutóbb Elkészült Funkciók (Build #1 – #34)
+* [x] **Zéró Indítási Latency & 24-Tick Csúszóablak Clock Követés (Build #34):**
+  - **80 ms Latency Eltávolítva (`sequencer.js`):** A korábbi 80 ms-os indítási késleltetés azonnali 5 ms-ra csökkentve.
+  - **Fő-szál CPU Thrashing Megszüntetése (`app.js`):** Megszűnt a 55 Hz-es DOM szövegmező újrarajzolás.
+  - **Jitter-mentes 24-Tick Órajel (`midi.js`):** Stabil, pontos tempo detektálás és szekvenszer követés.
+  - **Automatikus Külső Szinkronváltás:** Külső Play vagy Clock érkezésekor azonnali szinkron.
+  - **Friss Standalone EXE:** `B166-sequenc-ER.exe` lefordítva (7 706 985 bájt).
 * [x] **Külső MIDI Play/Stop Kétirányú Javítás & MMC / Transport CC (Build #33):**
   - **MMC & CC Transport Támogatás (`midi.js`):** A Realtime `0xFA`/`0xFC` mellett mostantól kezeli az MMC SysEx (`F0 7F .. 06 02/01 F7`) és a népszerű MIDI billentyűzetek Transport CC gombjait (CC 41, 42, 115, 116, 117).
   - **All Notes Off & All Sound Off (`midi.js`):** Megvalósítva az `allNotesOff()` metódus: Stop gombra és külső leállásra mind a 16 MIDI csatornára kiküldi a CC 123 és CC 120 parancsokat.
