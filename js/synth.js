@@ -13,6 +13,50 @@ export class DrumSynth {
 
     // Channels map: trackId -> Channel Object
     this.channels = new Map();
+    this.strudelInitialized = false;
+  }
+
+  async initStrudelEngine() {
+    if (this.strudelInitialized) return;
+    if (window.initStrudel) {
+      try {
+        await window.initStrudel({
+          prebake: async () => {
+            if (window.strudel && window.strudel.samples) {
+              await window.strudel.samples('js/tidal_drum_machines.json');
+            }
+          }
+        });
+        this.strudelInitialized = true;
+        if (window.strudel && window.strudel.getAudioContext) {
+          this.ctx = window.strudel.getAudioContext();
+        }
+      } catch (err) {
+        console.warn("[StrudelEngine] Init warning:", err);
+      }
+    }
+  }
+
+  async auditionDrum(strudelKey, variation = 0) {
+    this.ensureContext();
+    if (this.ctx && this.ctx.state === "suspended") {
+      await this.ctx.resume();
+    }
+    if (window.strudel && window.strudel.onTriggerSample) {
+      try {
+        const voice = await window.strudel.onTriggerSample(this.ctx.currentTime, {
+          s: strudelKey,
+          n: variation,
+          gain: 0.9,
+          pan: 0
+        });
+        if (voice && voice.node && this.masterInput) {
+          voice.node.connect(this.masterInput);
+        }
+      } catch (err) {
+        console.warn("[StrudelEngine] Audition error:", strudelKey, err);
+      }
+    }
   }
 
   setBpm(bpm) {
@@ -30,8 +74,12 @@ export class DrumSynth {
 
   ensureContext() {
     if (!this.ctx) {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      this.ctx = new AudioCtx();
+      if (window.strudel && window.strudel.getAudioContext) {
+        this.ctx = window.strudel.getAudioContext();
+      } else {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        this.ctx = new AudioCtx();
+      }
       this.noiseBuffer = this.createNoiseBuffer();
       this.reverbBuffer = this.createImpulseResponse(2.2, 2.8);
 
@@ -1001,7 +1049,7 @@ export class DrumSynth {
   }
 
   // --- Drum Voice Triggering with Sound-Shaping Parameters & Microtiming ---
-  trigger(trackId, velocity = 95, profileKey = "tr808", stepVoiceParams = null, delaySec = 0) {
+  trigger(trackId, velocity = 95, profileKey = "tr808", stepVoiceParams = null, delaySec = 0, track = null) {
     this.ensureContext();
     if (!this.ctx) return;
     const gainFactor = Math.max(0.01, Math.min(1.0, velocity / 127));
@@ -1017,6 +1065,29 @@ export class DrumSynth {
     const attackTime = Math.max(0.001, vp.attack || 0.003);
     const dest = ch.voiceInputNode;
 
+    // 1. Ha a sávhoz van beállított Strudel minta (pl. RolandTR808_bd, YamahaRM50_sd), Strudellel játsszuk le!
+    const trackObj = track || (ch ? ch.trackConfig : null);
+    const strudelKey = (trackObj && trackObj.strudelKey) || (ch && ch.strudelKey);
+    const variation = (trackObj && typeof trackObj.variation === "number") ? trackObj.variation : ((ch && typeof ch.variation === "number") ? ch.variation : 0);
+
+    if (strudelKey && window.strudel && window.strudel.onTriggerSample) {
+      window.strudel.onTriggerSample(now, {
+        s: strudelKey,
+        n: variation,
+        gain: gainFactor,
+        speed: pitchRatio,
+        pan: 0
+      }).then((voice) => {
+        if (voice && voice.node && dest) {
+          voice.node.connect(dest);
+        }
+      }).catch((err) => {
+        console.warn("[StrudelAudio] trigger error:", strudelKey, err);
+      });
+      return;
+    }
+
+    // 2. Tartalék szintetizált hangok (ha még nem töltődött be a Strudel minta vagy profil alapján hívjuk)
     switch (trackId) {
       case "bd":
         this.playKick(now, gainFactor, profileKey, pitchRatio, decayMod, toneMod, snapMod, charMod, dest);

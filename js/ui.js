@@ -1,4 +1,5 @@
 import { STEPS, TOTAL_STEPS, PAGE_STEPS, NUM_PAGES, LOOP_LENGTHS, TEMPO_SYNC_DIVISIONS, STRUDEL_EFX_CATALOG, STEP_VOICE_PARAMS, STEP_SYNTH_PARAMS, SYNTH_MODELS, ARP_PATTERNS, ARP_MODES, ARP_RATES, NOTE_NAMES, midiNoteToName } from './constants.js';
+import { DRUM_CATALOG, DRUM_MACHINES_MAP } from './drum_catalog.js';
 
 export class SequencerUI {
   constructor({
@@ -33,7 +34,8 @@ export class SequencerUI {
     onOutputPortChange,
     onProfileChange,
     onChannelChange,
-    onAuditionVoice
+    onAuditionVoice,
+    onTrackSoundChange
   }) {
     // 1. Felső vezérlők
     this.playBtnEl = document.getElementById("playBtn");
@@ -76,6 +78,12 @@ export class SequencerUI {
     this.tabBtnVoiceEl = document.querySelector('.tab-btn[data-tab="voice"]');
     this.masterVoiceNoticeEl = document.getElementById("masterVoiceNotice");
     this.voiceParamsContainerEl = document.getElementById("voiceParamsContainer");
+    this.drumSoundSelectorBoxEl = document.getElementById("drumSoundSelectorBox");
+    this.trackMachineSelectEl = document.getElementById("trackMachineSelect");
+    this.trackSoundSelectEl = document.getElementById("trackSoundSelect");
+    this.trackVariationSelectEl = document.getElementById("trackVariationSelect");
+    this.auditionDrumBtnEl = document.getElementById("auditionDrumBtn");
+    this.onTrackSoundChange = onTrackSoundChange;
 
     // Tab 1: Makró Súlyozó elemek (0% .. 100% .. 200%)
     this.macroSliders = {
@@ -408,6 +416,121 @@ export class SequencerUI {
 
   // --- Fül 1: Makró Súlyozók Kezelése (0% .. 100% .. 200%) ---
   initInspectorVoiceControls() {
+    // 1. Strudel Dobgép Modell váltás a kiválasztott sávon
+    if (this.trackMachineSelectEl) {
+      this.trackMachineSelectEl.addEventListener("change", (e) => {
+        const machineId = e.target.value;
+        const mObj = DRUM_MACHINES_MAP[machineId] || DRUM_CATALOG[0];
+        if (!mObj || !this.selectedTrackId) return;
+
+        // Hangtípus választó újratöltése a gép elérhető hangjaival
+        if (this.trackSoundSelectEl) {
+          this.trackSoundSelectEl.innerHTML = "";
+          mObj.sounds.forEach((s) => {
+            const opt = document.createElement("option");
+            opt.value = s.id;
+            opt.textContent = `${s.label} (${s.variations} minta)`;
+            this.trackSoundSelectEl.appendChild(opt);
+          });
+        }
+
+        const firstSound = mObj.sounds[0];
+        const soundId = firstSound ? firstSound.id : "bd";
+        const variationsCount = firstSound ? firstSound.variations : 1;
+
+        // Variáció választó újratöltése
+        if (this.trackVariationSelectEl) {
+          this.trackVariationSelectEl.innerHTML = "";
+          for (let i = 0; i < variationsCount; i++) {
+            const opt = document.createElement("option");
+            opt.value = i;
+            opt.textContent = `${i + 1} / ${variationsCount}`;
+            this.trackVariationSelectEl.appendChild(opt);
+          }
+        }
+
+        const strudelKey = firstSound ? firstSound.strudelKey : `${machineId}_${soundId}`;
+        const cleanSoundName = firstSound ? firstSound.label.split("(")[0].trim() : soundId.toUpperCase();
+        const slotPrefix = this.selectedTrackId.replace("drum", "D");
+        const newLabel = `${slotPrefix}: ${cleanSoundName}`;
+
+        if (this.onTrackSoundChange) {
+          this.onTrackSoundChange(this.selectedTrackId, machineId, soundId, 0, strudelKey, newLabel);
+        }
+        if (this.synth) {
+          this.synth.auditionDrum(strudelKey, 0);
+        }
+      });
+    }
+
+    // 2. Strudel Dobhang típus váltás a kiválasztott sávon
+    if (this.trackSoundSelectEl) {
+      this.trackSoundSelectEl.addEventListener("change", (e) => {
+        const soundId = e.target.value;
+        const machineId = this.trackMachineSelectEl ? this.trackMachineSelectEl.value : "rolandtr808";
+        const mObj = DRUM_MACHINES_MAP[machineId] || DRUM_CATALOG[0];
+        const soundObj = mObj ? mObj.sounds.find((s) => s.id === soundId) : null;
+        const variationsCount = soundObj ? soundObj.variations : 1;
+
+        if (this.trackVariationSelectEl) {
+          this.trackVariationSelectEl.innerHTML = "";
+          for (let i = 0; i < variationsCount; i++) {
+            const opt = document.createElement("option");
+            opt.value = i;
+            opt.textContent = `${i + 1} / ${variationsCount}`;
+            this.trackVariationSelectEl.appendChild(opt);
+          }
+        }
+
+        const strudelKey = soundObj ? soundObj.strudelKey : `${machineId}_${soundId}`;
+        const cleanSoundName = soundObj ? soundObj.label.split("(")[0].trim() : soundId.toUpperCase();
+        const slotPrefix = this.selectedTrackId.replace("drum", "D");
+        const newLabel = `${slotPrefix}: ${cleanSoundName}`;
+
+        if (this.onTrackSoundChange) {
+          this.onTrackSoundChange(this.selectedTrackId, machineId, soundId, 0, strudelKey, newLabel);
+        }
+        if (this.synth) {
+          this.synth.auditionDrum(strudelKey, 0);
+        }
+      });
+    }
+
+    // 3. Variáció váltás a kiválasztott sávon
+    if (this.trackVariationSelectEl) {
+      this.trackVariationSelectEl.addEventListener("change", (e) => {
+        const variation = Number(e.target.value) || 0;
+        const machineId = this.trackMachineSelectEl ? this.trackMachineSelectEl.value : "rolandtr808";
+        const soundId = this.trackSoundSelectEl ? this.trackSoundSelectEl.value : "bd";
+        const mObj = DRUM_MACHINES_MAP[machineId] || DRUM_CATALOG[0];
+        const soundObj = mObj ? mObj.sounds.find((s) => s.id === soundId) : null;
+        const strudelKey = soundObj ? soundObj.strudelKey : `${machineId}_${soundId}`;
+
+        if (this.onTrackSoundChange) {
+          this.onTrackSoundChange(this.selectedTrackId, machineId, soundId, variation, strudelKey);
+        }
+        if (this.synth) {
+          this.synth.auditionDrum(strudelKey, variation);
+        }
+      });
+    }
+
+    // 4. Meghallgatás gomb (Audition)
+    if (this.auditionDrumBtnEl) {
+      this.auditionDrumBtnEl.addEventListener("click", () => {
+        const machineId = this.trackMachineSelectEl ? this.trackMachineSelectEl.value : "rolandtr808";
+        const soundId = this.trackSoundSelectEl ? this.trackSoundSelectEl.value : "bd";
+        const variation = this.trackVariationSelectEl ? Number(this.trackVariationSelectEl.value) || 0 : 0;
+        const mObj = DRUM_MACHINES_MAP[machineId] || DRUM_CATALOG[0];
+        const soundObj = mObj ? mObj.sounds.find((s) => s.id === soundId) : null;
+        const strudelKey = soundObj ? soundObj.strudelKey : `${machineId}_${soundId}`;
+        if (this.synth) {
+          this.synth.auditionDrum(strudelKey, variation);
+        }
+      });
+    }
+
+    // 5. Makró Súlyozó csúszkák
     Object.entries(this.macroSliders).forEach(([key, item]) => {
       if (!item.slider || !item.valEl) return;
       item.slider.addEventListener("input", (e) => {
@@ -450,6 +573,61 @@ export class SequencerUI {
   }
 
   loadVoiceParamsToInspector(trackId) {
+    // Dobhang választó panel láthatósága és frissítése
+    if (this.drumSoundSelectorBoxEl) {
+      const isDrum = trackId && !trackId.startsWith("synth") && trackId !== "master";
+      this.drumSoundSelectorBoxEl.style.display = isDrum ? "flex" : "none";
+
+      if (isDrum && this.tracks) {
+        const trackObj = this.tracks.find((t) => t.id === trackId);
+        const curMachine = (trackObj && trackObj.machine) ? trackObj.machine : "rolandtr808";
+        const curSound = (trackObj && trackObj.sound) ? trackObj.sound : "bd";
+        const curVar = (trackObj && typeof trackObj.variation === "number") ? trackObj.variation : 0;
+
+        // Dobgépek legördülő feltöltése ha még üres
+        if (this.trackMachineSelectEl && this.trackMachineSelectEl.options.length === 0) {
+          this.trackMachineSelectEl.innerHTML = "";
+          DRUM_CATALOG.forEach((m) => {
+            const opt = document.createElement("option");
+            opt.value = m.id;
+            opt.textContent = m.name;
+            this.trackMachineSelectEl.appendChild(opt);
+          });
+        }
+        if (this.trackMachineSelectEl) {
+          this.trackMachineSelectEl.value = curMachine;
+        }
+
+        const mObj = DRUM_MACHINES_MAP[curMachine] || DRUM_CATALOG[0];
+
+        // Hangtípus legördülő
+        if (this.trackSoundSelectEl && mObj) {
+          this.trackSoundSelectEl.innerHTML = "";
+          mObj.sounds.forEach((s) => {
+            const opt = document.createElement("option");
+            opt.value = s.id;
+            opt.textContent = `${s.label} (${s.variations} minta)`;
+            this.trackSoundSelectEl.appendChild(opt);
+          });
+          this.trackSoundSelectEl.value = curSound;
+        }
+
+        // Variáció legördülő
+        const sObj = mObj ? mObj.sounds.find((s) => s.id === curSound) : null;
+        const varCount = sObj ? sObj.variations : 1;
+        if (this.trackVariationSelectEl) {
+          this.trackVariationSelectEl.innerHTML = "";
+          for (let i = 0; i < varCount; i++) {
+            const opt = document.createElement("option");
+            opt.value = i;
+            opt.textContent = `${i + 1} / ${varCount}`;
+            this.trackVariationSelectEl.appendChild(opt);
+          }
+          this.trackVariationSelectEl.value = Math.min(curVar, varCount - 1);
+        }
+      }
+    }
+
     if (trackId === "master") {
       Object.entries(this.macroSliders).forEach(([key, item]) => {
         if (item.valEl) item.valEl.textContent = "-";
@@ -2316,16 +2494,20 @@ export class SequencerUI {
     if (!this.strudelMiniSnippetEl) return;
     const cleanPort = portName || "loopMIDI Port";
 
-    let code = `const kb = await midikeys('${cleanPort}'); kb().bank('RolandTR808')`;
-    if (profile) {
-      if (profile.bank === "GeneralMIDI" || profile.key === "gm") {
-        code = `const kb = await midikeys('${cleanPort}'); kb().s('sawtooth')`;
-      } else {
-        code = `const kb = await midikeys('${cleanPort}'); kb().bank('${profile.bank}')`;
-      }
+    const lines = [];
+    if (this.tracks) {
+      this.tracks.filter((t) => t.type === "drum").forEach((t) => {
+        const sKey = t.strudelKey || (t.machine && t.sound ? `${t.machine}_${t.sound}` : "RolandTR808_bd");
+        const v = typeof t.variation === "number" ? t.variation : 0;
+        lines.push(`  s("${sKey}:${v}")`);
+      });
     }
 
-    this.strudelMiniSnippetEl.textContent = code;
+    if (lines.length > 0) {
+      this.strudelMiniSnippetEl.textContent = `stack(\n${lines.slice(0, 6).join(",\n")}\n)`;
+    } else {
+      this.strudelMiniSnippetEl.textContent = `const kb = await midikeys('${cleanPort}'); kb().bank('RolandTR808')`;
+    }
   }
 
   populateDrumMachines(profiles, selectedKey = "tr808") {

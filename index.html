@@ -64,7 +64,7 @@
         </div>
 
         <div class="field-compact">
-          <label for="drumMachineSelect">Dobgép modell</label>
+          <label for="drumMachineSelect">Dob szett preset</label>
           <select id="drumMachineSelect"></select>
         </div>
 
@@ -197,6 +197,32 @@
             <span>ℹ️ A Master Bus kimeneten nincsenek dobhang makrók. A hangzás alakításához használd a fenti <strong>🎚️ 3-Sávos EQ</strong> vagy <strong>✨ Strudel EFX</strong> fület!</span>
           </div>
           <div id="voiceParamsContainer">
+            <!-- Dobhang Választó Panel (Dobgép modell, Hangtípus és Variáció kiválasztása) -->
+            <div id="drumSoundSelectorBox" class="drum-sound-selector-box">
+              <div class="sound-selector-header">
+                <span class="selector-title">🥁 Strudel Dobhang Választó</span>
+                <span class="selector-hint">Válassz a 70+ dobgépből és töltsd be a kívánt hangot!</span>
+              </div>
+              <div class="sound-selector-row">
+                <div class="selector-field">
+                  <label for="trackMachineSelect">Dobgép</label>
+                  <select id="trackMachineSelect"></select>
+                </div>
+                <div class="selector-field">
+                  <label for="trackSoundSelect">Hangtípus</label>
+                  <select id="trackSoundSelect"></select>
+                </div>
+                <div class="selector-field variation-field">
+                  <label for="trackVariationSelect">Variáció</label>
+                  <select id="trackVariationSelect"></select>
+                </div>
+                <div class="selector-btn-field">
+                  <label>&nbsp;</label>
+                  <button type="button" id="auditionDrumBtn" class="btn-audition" title="Kiválasztott hangminta meghallgatása">▶ Hallgatás</button>
+                </div>
+              </div>
+            </div>
+
             <div class="macro-hint">
               <span>Középen: <strong>100% (Alapérték)</strong> | Balra: <strong>0% (Csillapítás)</strong> | Jobbra: <strong>200% (Maximum)</strong></span>
             </div>
@@ -593,6 +619,8 @@
     </footer>
   </div>
 
+  <!-- Strudel Web Engine (Helyi offline csomag) -->
+  <script src="js/strudel.min.js"></script>
   <script type="module" src="js/app.js"></script>
 </body>
 </html>

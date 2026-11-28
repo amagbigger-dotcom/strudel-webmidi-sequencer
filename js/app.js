@@ -66,7 +66,7 @@ function onStepTrigger(stepEvents, globalStep, stepDurationMs) {
 
           // 2. Beépített dobhang szintetizátor (Mixer sávon és Master Buson át)
           if (synthEnabled && synth) {
-            synth.trigger(ev.track.id, ev.velocity, profileKey, ev.voiceParams, triggerDelayMs / 1000);
+            synth.trigger(ev.track.id, ev.velocity, profileKey, ev.voiceParams, triggerDelayMs / 1000, ev.track);
           }
         }
       }
@@ -97,6 +97,8 @@ function onPlayStateChange(isPlaying) {
 
 async function init() {
   synth = new DrumSynth();
+  // Strudel Motor és Hangminták előkészítése
+  synth.initStrudelEngine().catch((err) => console.warn("Strudel motor init figyelmeztetés:", err));
 
   sequencer = new Sequencer({
     onStepTrigger,
@@ -321,21 +323,29 @@ async function init() {
     onProfileChange: (e) => {
       const profileKey = e.target.value;
       const profile = DRUM_PROFILES[profileKey];
-      if (profile) {
+      if (profile && profile.tracks) {
         if (typeof profile.defaultChannel === "number") {
           ui.setChannel(profile.defaultChannel);
         }
         sequencer.setTracks(profile.tracks);
         ui.renderGrid(sequencer.pattern, sequencer.tracks, sequencer.currentPage, sequencer.tracks[0]?.id, sequencer.probabilities, sequencer);
         ui.renderMixer(sequencer.tracks, synth);
+        ui.selectTrack(ui.selectedTrackId || sequencer.tracks[0]?.id);
       }
       updateStatusDisplay();
 
-      if (synth && ui.isSynthEnabled()) {
-        synth.trigger("bd", 120, profileKey);
+      if (synth && ui.isSynthEnabled() && sequencer.tracks[0]) {
+        synth.trigger(sequencer.tracks[0].id, 120, profileKey, null, 0, sequencer.tracks[0]);
       }
     },
-    onChannelChange: () => {}
+    onChannelChange: () => {},
+    onTrackSoundChange: (trackId, machineId, soundId, variation, strudelKey, label) => {
+      sequencer.updateTrackSound(trackId, machineId, soundId, variation, strudelKey, label);
+      ui.renderMixer(sequencer.tracks, synth);
+      ui.selectTrack(trackId);
+      const outName = midi.selectedOutput ? midi.selectedOutput.name : "nincs kimenet";
+      ui.updateStrudelSnippet(outName);
+    }
   });
 
   ui.setSynth(synth);

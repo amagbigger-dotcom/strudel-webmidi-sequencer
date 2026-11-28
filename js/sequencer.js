@@ -256,6 +256,18 @@ export class Sequencer {
     return this.stepVoiceParams[paramKey][trackIdx][stepIdx] ?? 64;
   }
 
+  // --- Hangminták és Dobhangok frissítése a sávon ---
+  updateTrackSound(trackId, machineId, soundId, variation = 0, strudelKey = null, label = null) {
+    const track = this.tracks.find((t) => t.id === trackId);
+    if (!track) return null;
+    track.machine = machineId;
+    track.sound = soundId;
+    track.variation = Number(variation) || 0;
+    track.strudelKey = strudelKey || `${machineId}_${soundId}`;
+    if (label) track.name = label;
+    return track;
+  }
+
   // --- Microtiming / Nudge beállítása lépésenként (0..127, 64 = Grid) ---
   setStepMicrotiming(trackIdx, stepIdx, val127) {
     if (!this.microtimings[trackIdx]) return DEFAULT_MICROTIMING;
@@ -352,13 +364,16 @@ export class Sequencer {
   // Alapértelmezett ritmus előbeállítás 64 lépésen
   loadDefaultPreset() {
     this.clear();
-    const findIdx = (id) => this.tracks.findIndex((t) => t.id === id);
+    const findIdx = (id, fallbackIdx = 0) => {
+      const idx = this.tracks.findIndex((t) => t.id === id || t.sound === id || t.id.toLowerCase().includes(id));
+      return idx !== -1 ? idx : fallbackIdx;
+    };
 
-    const bdIdx = findIdx("bd") !== -1 ? findIdx("bd") : 0;
-    const sdIdx = findIdx("sd") !== -1 ? findIdx("sd") : (this.tracks.length > 1 ? 1 : 0);
-    const hhIdx = findIdx("hh") !== -1 ? findIdx("hh") : (findIdx("ch") !== -1 ? findIdx("ch") : (this.tracks.length > 2 ? 2 : 0));
-    const ohIdx = findIdx("oh");
-    const cpIdx = findIdx("cp");
+    const bdIdx = findIdx("drum1", 0);
+    const sdIdx = findIdx("drum2", 1);
+    const hhIdx = findIdx("drum3", 2);
+    const ohIdx = findIdx("drum4", 3);
+    const cpIdx = findIdx("drum5", 4);
 
     // 4 ütem (64 lépés) feltöltése
     for (let bar = 0; bar < 4; bar++) {
@@ -590,6 +605,7 @@ export class Sequencer {
       bpm: this.bpm,
       swing: this.swing,
       syncMode: this.syncMode,
+      tracks: this.tracks.map((t) => ({ ...t })),
       pattern: this.pattern.map((row) => [...row]),
       probabilities: this.probabilities.map((row) => [...row]),
       microtimings: this.microtimings.map((row) => [...row]),
@@ -607,6 +623,17 @@ export class Sequencer {
     if (state.bpm) this.bpm = Number(state.bpm);
     if (state.swing !== undefined) this.swing = Number(state.swing);
     if (state.syncMode) this.syncMode = state.syncMode;
+    if (Array.isArray(state.tracks)) {
+      state.tracks.forEach((st, idx) => {
+        if (this.tracks[idx]) {
+          if (st.machine) this.tracks[idx].machine = st.machine;
+          if (st.sound) this.tracks[idx].sound = st.sound;
+          if (typeof st.variation === "number") this.tracks[idx].variation = st.variation;
+          if (st.strudelKey) this.tracks[idx].strudelKey = st.strudelKey;
+          if (st.name) this.tracks[idx].name = st.name;
+        }
+      });
+    }
     if (Array.isArray(state.pattern)) this.pattern = state.pattern.map((row) => [...row]);
     if (Array.isArray(state.probabilities)) this.probabilities = state.probabilities.map((row) => [...row]);
     if (Array.isArray(state.microtimings)) this.microtimings = state.microtimings.map((row) => [...row]);
