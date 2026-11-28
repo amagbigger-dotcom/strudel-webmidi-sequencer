@@ -433,6 +433,30 @@ export class Sequencer {
           }
         }
       }
+
+      // 7. Synth 2: Juno Poly Lead Hook
+      const synth2Idx = findIdx("synth2");
+      if (synth2Idx !== -1 && this.pattern[synth2Idx]) {
+        const leadNotes = [60, 63, 67, 70, 60, 63, 67, 72, 60, 63, 67, 70, 67, 65, 63, 62];
+        for (let s = 0; s < 16; s++) {
+          if (s === 2 || s === 6 || s === 10 || s === 14) {
+            this.pattern[synth2Idx][offset + s] = 105;
+            this.pitches[synth2Idx][offset + s] = leadNotes[s] || 60;
+          }
+        }
+      }
+
+      // 8. Synth 3: Pluck Pad Offbeat Accents
+      const synth3Idx = findIdx("synth3");
+      if (synth3Idx !== -1 && this.pattern[synth3Idx]) {
+        const pluckNotes = [72, 75, 79, 75, 72, 75, 79, 82, 79, 75, 72, 70, 72, 75, 77, 79];
+        for (let s = 0; s < 16; s++) {
+          if (s === 4 || s === 8 || s === 12) {
+            this.pattern[synth3Idx][offset + s] = 95;
+            this.pitches[synth3Idx][offset + s] = pluckNotes[s] || 72;
+          }
+        }
+      }
     }
   }
 

@@ -37,25 +37,47 @@ export class DrumSynth {
     }
   }
 
-  async auditionDrum(strudelKey, variation = 0) {
+  async auditionDrum(strudelKey, variation = 0, trackId = "drum1") {
     this.ensureContext();
     if (this.ctx && this.ctx.state === "suspended") {
       await this.ctx.resume();
     }
+    const dest = this.masterInput || this.masterBus;
+    const now = this.ctx ? this.ctx.currentTime : 0;
+
+    // 1. Próbáljuk a Strudel mintát is
     if (window.strudel && window.strudel.onTriggerSample) {
-      try {
-        const voice = await window.strudel.onTriggerSample(this.ctx.currentTime, {
-          s: strudelKey,
-          n: variation,
-          gain: 0.9,
-          pan: 0
-        });
-        if (voice && voice.node && this.masterInput) {
-          voice.node.connect(this.masterInput);
+      window.strudel.onTriggerSample(now, {
+        s: strudelKey,
+        n: variation,
+        gain: 0.9,
+        pan: 0
+      }).then((voice) => {
+        if (voice && voice.node && dest) {
+          voice.node.connect(dest);
         }
-      } catch (err) {
-        console.warn("[StrudelEngine] Audition error:", strudelKey, err);
-      }
+      }).catch(() => {});
+    }
+
+    // 2. Azonnali, garantált meghallgatás a beépített szintetizátor hangmotorral
+    let soundKey = "bd";
+    if (strudelKey) {
+      const parts = strudelKey.toLowerCase().split("_");
+      soundKey = parts[parts.length - 1] || "bd";
+    }
+
+    switch (soundKey) {
+      case "bd": this.playKick(now, 0.95, "tr808", 1.0, 1.0, 1.0, 1.0, 1.0, dest); break;
+      case "sd": this.playSnare(now, 0.95, "tr808", 1.0, 1.0, 1.0, 1.0, 1.0, dest); break;
+      case "hh": case "ch": this.playHiHat(now, 0.9, "tr808", false, 1.0, 1.0, 1.0, dest); break;
+      case "oh": this.playHiHat(now, 0.9, "tr808", true, 1.0, 1.0, 1.0, dest); break;
+      case "cp": this.playClap(now, 0.95, "tr808", 1.0, 1.0, 1.0, 1.0, dest); break;
+      case "lt": this.playTom(now, 0.9, 110, 1.0, dest); break;
+      case "ht": this.playTom(now, 0.9, 190, 1.0, dest); break;
+      case "rim": this.playRim(now, 0.9, 1.0, 1.0, dest); break;
+      case "cb": this.playCowbell(now, 0.9, 540, 1.0, dest); break;
+      case "cr": case "rd": this.playCymbal(now, 0.9, soundKey === "cr", 1.0, 1.0, dest); break;
+      default: this.playKick(now, 0.95, "tr808", 1.0, 1.0, 1.0, 1.0, 1.0, dest); break;
     }
   }
 
@@ -80,9 +102,16 @@ export class DrumSynth {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         this.ctx = new AudioCtx();
       }
-      this.noiseBuffer = this.createNoiseBuffer();
-      this.reverbBuffer = this.createImpulseResponse(2.2, 2.8);
+    }
 
+    if (!this.noiseBuffer && this.ctx) {
+      this.noiseBuffer = this.createNoiseBuffer();
+    }
+    if (!this.reverbBuffer && this.ctx) {
+      this.reverbBuffer = this.createImpulseResponse(2.2, 2.8);
+    }
+
+    if (!this.masterInput && this.ctx) {
       // Master Limiter / Compressor
       this.compressor = this.ctx.createDynamicsCompressor();
       this.compressor.threshold.setValueAtTime(-2, this.ctx.currentTime);
@@ -1013,36 +1042,43 @@ export class DrumSynth {
       case "pluck":
       default: {
         // Acoustic / Glass Pluck
+        if (!this.noiseBuffer && this.ctx) {
+          this.noiseBuffer = this.createNoiseBuffer();
+        }
         const osc = this.ctx.createOscillator();
         osc.type = "triangle";
         osc.frequency.setValueAtTime(baseFreq, time);
 
-        const noise = this.ctx.createBufferSource();
-        noise.buffer = this.noiseBuffer;
-        const noiseFilter = this.ctx.createBiquadFilter();
-        noiseFilter.type = "bandpass";
-        noiseFilter.frequency.setValueAtTime(baseFreq * 2, time);
-        noiseFilter.Q.setValueAtTime(3.0, time);
+        if (this.noiseBuffer) {
+          const noise = this.ctx.createBufferSource();
+          noise.buffer = this.noiseBuffer;
+          const noiseFilter = this.ctx.createBiquadFilter();
+          noiseFilter.type = "bandpass";
+          noiseFilter.frequency.setValueAtTime(baseFreq * 2, time);
+          noiseFilter.Q.setValueAtTime(3.0, time);
 
-        const noiseGain = this.ctx.createGain();
-        noiseGain.gain.setValueAtTime(0.6 * gainFactor, time);
-        noiseGain.gain.exponentialRampToValueAtTime(0.001, time + 0.02);
+          const noiseGain = this.ctx.createGain();
+          noiseGain.gain.setValueAtTime(0.6 * gainFactor, time);
+          noiseGain.gain.exponentialRampToValueAtTime(0.001, time + 0.02);
 
-        noise.connect(noiseFilter);
-        noiseFilter.connect(noiseGain);
-        noiseGain.connect(dest);
+          noise.connect(noiseFilter);
+          noiseFilter.connect(noiseGain);
+          noiseGain.connect(dest);
+
+          noise.start(time);
+          noise.stop(time + 0.03);
+        }
 
         const vca = this.ctx.createGain();
         vca.gain.setValueAtTime(0.9 * gainFactor, time);
-        vca.gain.exponentialRampToValueAtTime(0.001, time + durationSec * 1.5);
+        const dur = Math.max(0.15, durationSec * 1.5);
+        vca.gain.exponentialRampToValueAtTime(0.001, time + dur);
 
         osc.connect(vca);
         vca.connect(dest);
 
-        noise.start(time);
-        noise.stop(time + 0.03);
         osc.start(time);
-        osc.stop(time + durationSec * 1.5 + 0.05);
+        osc.stop(time + dur + 0.05);
         break;
       }
     }
@@ -1065,7 +1101,7 @@ export class DrumSynth {
     const attackTime = Math.max(0.001, vp.attack || 0.003);
     const dest = ch.voiceInputNode;
 
-    // 1. Ha a sávhoz van beállított Strudel minta (pl. RolandTR808_bd, YamahaRM50_sd), Strudellel játsszuk le!
+    // 1. Ha van beállított Strudel minta, próbáljuk lejátszani
     const trackObj = track || (ch ? ch.trackConfig : null);
     const strudelKey = (trackObj && trackObj.strudelKey) || (ch && ch.strudelKey);
     const variation = (trackObj && typeof trackObj.variation === "number") ? trackObj.variation : ((ch && typeof ch.variation === "number") ? ch.variation : 0);
@@ -1081,52 +1117,71 @@ export class DrumSynth {
         if (voice && voice.node && dest) {
           voice.node.connect(dest);
         }
-      }).catch((err) => {
-        console.warn("[StrudelAudio] trigger error:", strudelKey, err);
-      });
-      return;
+      }).catch(() => {});
     }
 
-    // 2. Tartalék szintetizált hangok (ha még nem töltődött be a Strudel minta vagy profil alapján hívjuk)
-    switch (trackId) {
+    // 2. Beépített professzionális Web Audio dobszintetizátor (100% azonnali és megbízható offline is)
+    const soundKey = (trackObj && trackObj.sound) ? trackObj.sound : (trackId.startsWith("drum") ? (
+      trackId === "drum1" ? "bd" :
+      trackId === "drum2" ? "sd" :
+      trackId === "drum3" ? "hh" :
+      trackId === "drum4" ? "oh" :
+      trackId === "drum5" ? "cp" :
+      trackId === "drum6" ? "lt" :
+      trackId === "drum7" ? "ht" :
+      trackId === "drum8" ? "rim" :
+      trackId === "drum9" ? "cb" : "cr"
+    ) : trackId);
+
+    switch (soundKey) {
+      case "drum1":
       case "bd":
         this.playKick(now, gainFactor, profileKey, pitchRatio, decayMod, toneMod, snapMod, charMod, dest);
         break;
+      case "drum2":
       case "sd":
         this.playSnare(now, gainFactor, profileKey, pitchRatio, decayMod, toneMod, snapMod, charMod, dest);
         break;
+      case "drum3":
       case "hh":
       case "ch":
         this.playHiHat(now, gainFactor, profileKey, false, pitchRatio, decayMod, toneMod, dest);
         break;
+      case "drum4":
       case "oh":
         this.playHiHat(now, gainFactor, profileKey, true, pitchRatio, decayMod, toneMod, dest);
         break;
+      case "drum5":
       case "cp":
         this.playClap(now, gainFactor, profileKey, pitchRatio, decayMod, toneMod, snapMod, dest);
         break;
+      case "drum6":
+      case "lt":
+        this.playTom(now, gainFactor, 110 * pitchRatio, decayMod, dest);
+        break;
+      case "drum7":
+      case "ht":
+        this.playTom(now, gainFactor, 190 * pitchRatio, decayMod, dest);
+        break;
+      case "drum8":
       case "rim":
       case "claves":
         this.playRim(now, gainFactor, pitchRatio, decayMod, dest);
         break;
+      case "drum9":
       case "cb":
       case "agogo_hi":
       case "agogo_lo":
-        this.playCowbell(now, gainFactor, (trackId === "agogo_hi" ? 820 : 540) * pitchRatio, decayMod, dest);
+        this.playCowbell(now, gainFactor, (soundKey === "agogo_hi" ? 820 : 540) * pitchRatio, decayMod, dest);
         break;
+      case "drum10":
       case "cr":
       case "rd":
-        this.playCymbal(now, gainFactor, trackId === "cr", decayMod, toneMod, dest);
+        this.playCymbal(now, gainFactor, soundKey !== "rd", decayMod, toneMod, dest);
         break;
-      case "lt":
       case "mt":
-      case "ht":
-      case "timbale_hi":
-      case "timbale_lo": {
-        const baseF = trackId === "lt" ? 110 : (trackId === "mt" ? 150 : 190);
-        this.playTom(now, gainFactor, baseF * pitchRatio, decayMod, dest);
+        this.playTom(now, gainFactor, 150 * pitchRatio, decayMod, dest);
         break;
-      }
       case "lconga":
       case "mconga":
       case "hconga":
@@ -1134,7 +1189,7 @@ export class DrumSynth {
       case "conga_mute":
       case "bongo_hi":
       case "bongo_lo": {
-        const baseF = trackId.includes("hi") || trackId.includes("mute") ? 360 : 220;
+        const baseF = soundKey.includes("hi") || soundKey.includes("mute") ? 360 : 220;
         this.playConga(now, gainFactor, baseF * pitchRatio, decayMod, dest);
         break;
       }
@@ -1142,15 +1197,16 @@ export class DrumSynth {
       case "sh":
       case "cabasa":
       case "quijada":
-        this.playShaker(now, gainFactor, (trackId === "quijada" ? 0.22 : 0.06) * decayMod, dest);
+        this.playShaker(now, gainFactor, (soundKey === "quijada" ? 0.22 : 0.06) * decayMod, dest);
         break;
       case "tb":
+      case "tambourine":
         this.playTambourine(now, gainFactor, decayMod, dest);
         break;
       case "synth1":
       case "synth2":
       case "laser":
-        this.playSynthZap(now, gainFactor, (trackId === "laser" ? 2400 : 900) * pitchRatio, decayMod, dest);
+        this.playSynthZap(now, gainFactor, (soundKey === "laser" ? 2400 : 900) * pitchRatio, decayMod, dest);
         break;
       default:
         this.playTom(now, gainFactor, 140 * pitchRatio, decayMod, dest);

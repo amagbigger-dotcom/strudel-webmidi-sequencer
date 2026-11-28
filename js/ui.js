@@ -2029,7 +2029,10 @@ export class SequencerUI {
       title.title = lbl;
       if (isSynth) {
         title.style.color = track.color;
-        title.textContent = track.shortLabel || lbl;
+        const settings = synth ? synth.getSynthSettings(track.id) : null;
+        const modelKey = settings ? settings.modelKey : (track.id === "synth1" ? "acid303" : (track.id === "synth2" ? "juno" : "pluck"));
+        const modelName = SYNTH_MODELS[modelKey] ? SYNTH_MODELS[modelKey].name.split(" ")[1] || SYNTH_MODELS[modelKey].name : "Synth";
+        title.innerHTML = `<span>${track.shortLabel || lbl}</span><span class="synth-model-tag">${modelName}</span>`;
       } else {
         title.textContent = lbl.split("(")[0].trim();
       }
@@ -2041,17 +2044,6 @@ export class SequencerUI {
       });
 
       strip.appendChild(title);
-
-      // Szintetizátor modell címke a strip fejlécében
-      if (isSynth && synth) {
-        const settings = synth.getSynthSettings(track.id);
-        const modelKey = settings ? settings.modelKey : (track.id === "synth1" ? "acid303" : (track.id === "synth2" ? "juno" : "pluck"));
-        const modelName = SYNTH_MODELS[modelKey] ? SYNTH_MODELS[modelKey].name.split(" ")[1] || SYNTH_MODELS[modelKey].name : "Synth";
-        const modelTag = document.createElement("div");
-        modelTag.className = "synth-model-tag";
-        modelTag.textContent = modelName;
-        strip.appendChild(modelTag);
-      }
 
       // Panorama csúszka
       const panGroup = document.createElement("div");
