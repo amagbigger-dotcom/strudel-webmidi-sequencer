@@ -57,9 +57,10 @@ def main():
             except Exception:
                 pass
 
-    # 3. Onallo asztali alkalmazas-ablak megnyitasa (App Mode - nincs URL bar, nincsenek tabok)
+    # 3. B166-sequenc-ER vezerlo es Strudel.cc megnyitasa egymas mellett
     time.sleep(0.4)
     url_seq = f"http://localhost:{PORT}"
+    url_strudel = "https://strudel.cc"
 
     browser_paths = [
         r"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe",
@@ -72,9 +73,13 @@ def main():
     for bp in browser_paths:
         if os.path.exists(bp):
             try:
-                subprocess.Popen([bp, f"--app={url_seq}", "--window-size=1360,860"])
+                # 1. B166-sequenc-ER onallo alkalmazas-ablak
+                subprocess.Popen([bp, f"--app={url_seq}", "--window-size=1200,820", "--window-position=40,40"])
+                # 2. Strudel.cc elo hangkodolo a bongeszoben
+                time.sleep(0.3)
+                subprocess.Popen([bp, url_strudel, "--window-size=1100,820", "--window-position=1260,40"])
                 opened = True
-                print("  [+] B166-sequenc-ER onallo alkalmazas-ablak elinditva.")
+                print("  [+] B166-sequenc-ER vezerlo es Strudel.cc sikeresen elinditva egymas mellett!")
                 break
             except Exception:
                 pass
@@ -82,7 +87,8 @@ def main():
     if not opened:
         try:
             webbrowser.open(url_seq)
-            print("  [+] Alapertelmezett bongeszo megnyitva.")
+            webbrowser.open(url_strudel)
+            print("  [+] Alapertelmezett bongeszo megnyitva mindket felulettel.")
         except Exception:
             pass
 

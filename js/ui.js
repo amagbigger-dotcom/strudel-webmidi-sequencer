@@ -2475,17 +2475,18 @@ export class SequencerUI {
   initStrudelFooter() {
     if (this.copyStrudelBtnEl) {
       this.copyStrudelBtnEl.addEventListener("click", async () => {
-        const code = this.strudelMiniSnippetEl ? this.strudelMiniSnippetEl.textContent : "";
+        const code = this.strudelFullSnippet || (this.strudelMiniSnippetEl ? this.strudelMiniSnippetEl.textContent : "");
         try {
           await navigator.clipboard.writeText(code);
           if (this.copySuccessMsgEl) {
+            this.copySuccessMsgEl.textContent = "✓ Strudel kód kimásolva! Illeszd be a strudel.cc oldalon és nyomj Ctrl+Enter-t!";
             this.copySuccessMsgEl.style.display = "block";
             setTimeout(() => {
               this.copySuccessMsgEl.style.display = "none";
-            }, 5000);
+            }, 6000);
           }
         } catch (e) {
-          alert("Kérlek másold ki a kódot a mezőből!");
+          alert("Kérlek másold ki a kódot a vágólapra!");
         }
       });
     }
@@ -2501,20 +2502,53 @@ export class SequencerUI {
     if (!this.strudelMiniSnippetEl) return;
     const cleanPort = portName || "loopMIDI Port";
 
-    const lines = [];
-    if (this.tracks) {
-      this.tracks.filter((t) => t.type === "drum").forEach((t) => {
-        const sKey = t.strudelKey || (t.machine && t.sound ? `${t.machine}_${t.sound}` : "RolandTR808_bd");
-        const v = typeof t.variation === "number" ? t.variation : 0;
-        lines.push(`  s("${sKey}:${v}")`);
-      });
+    // Aktív dobgép bank neve a Strudelhez
+    let bankName = "RolandTR808";
+    if (this.drumMachineSelectEl && this.drumMachineSelectEl.value) {
+      const pKey = this.drumMachineSelectEl.value.toLowerCase();
+      const bankMap = {
+        tr808: "RolandTR808",
+        tr909: "RolandTR909",
+        tr707: "RolandTR707",
+        tr606: "RolandTR606",
+        linndrum: "LinnDrum",
+        linn9000: "Linn9000",
+        linnlm1: "LinnLM1",
+        akaimpc60: "AkaiMPC60",
+        akaixr10: "AkaiXR10",
+        alesishr16: "AlesisHR16",
+        alesissr16: "AlesisSR16",
+        bossdr110: "BossDR110",
+        bossdr220: "BossDR220",
+        bossdr55: "BossDR55",
+        bossdr550: "BossDR550",
+        casiorz1: "CasioRZ1",
+        casiosk1: "CasioSK1",
+        casiovl1: "CasioVL1",
+        cr78: "RolandCR78",
+        dmx: "OberheimDMX",
+        emusp12: "EmuSP12",
+        korgm1: "KorgM1",
+        korgkr55: "KorgKR55",
+        korgminipops: "KorgMiniPops"
+      };
+      bankName = bankMap[pKey] || (pKey.charAt(0).toUpperCase() + pKey.slice(1));
     }
 
-    if (lines.length > 0) {
-      this.strudelMiniSnippetEl.textContent = `stack(\n${lines.slice(0, 6).join(",\n")}\n)`;
-    } else {
-      this.strudelMiniSnippetEl.textContent = `const kb = await midikeys('${cleanPort}'); kb().bank('RolandTR808')`;
-    }
+    const fullSnippet = `// === B166-sequenc-ER -> Strudel.cc Live Bridge ===
+// Illeszd be a strudel.cc szerkesztojebe es nyomj Ctrl+Enter-t!
+const midi = await midikeys("${cleanPort}");
+const drumMap = { 36:"bd", 38:"sd", 42:"hh", 46:"oh", 39:"cp", 41:"lt", 48:"ht", 37:"rim", 56:"cb", 49:"cr" };
+
+stack(
+  midi().filter(e => e.midichan === 9).s(n => drumMap[n] || "bd").bank("${bankName}"),
+  midi().filter(e => e.midichan === 0).s("sawtooth").lpf(1400),
+  midi().filter(e => e.midichan === 1).s("square").decay(0.35),
+  midi().filter(e => e.midichan === 2).s("triangle").decay(0.2)
+)`;
+
+    this.strudelFullSnippet = fullSnippet;
+    this.strudelMiniSnippetEl.textContent = `const m = await midikeys('${cleanPort}'); stack(m().filter(e => e.midichan === 9).s(n => drumMap[n]).bank('${bankName}'), ...)`;
   }
 
   populateDrumMachines(profiles, selectedKey = "tr808") {
